@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cosplay — Local AI Proxy Gateway</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" href="/static/logo.png" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <img class="brand-mark" src="/static/logo.png" alt="Cosplay" width="24" height="24" />
+          <span class="brand-name">Cosplay</span>
+          <span class="badge badge-muted" id="gatewayVersionBadge">v5.0.0</span>
+        </div>
+        <nav class="nav" id="mainNav" aria-label="Primary">
+          <button type="button" class="nav-tab active" data-view="view-connect">Connect</button>
+          <button type="button" class="nav-tab" data-view="view-providers">Providers</button>
+          <button type="button" class="nav-tab" data-view="view-routing">Routing</button>
+          <button type="button" class="nav-tab" data-view="view-thinking">Thinking</button>
+          <button type="button" class="nav-tab" data-view="view-settings">Settings</button>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <div class="status-pill" id="gatewayStatusPill" title="Local proxy health">
+          <span class="status-dot" id="gatewayStatusDot"></span>
+          <span id="gatewayStatusText">Checking...</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnThemeToggle" title="Toggle light/dark theme">Theme</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Connect View -->
+      <section id="view-connect" class="view">
+        <div class="page-head">
+          <div>
+            <h1>Local API Proxy Gateway</h1>
+            <p class="muted">Point any OpenAI-compatible or Anthropic-compatible client, SDK, or coding agent at this local endpoint.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnQuickAddProvider">Add Provider</button>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-label">OpenAI Base URL</div>
+            <div class="copy-row">
+              <code class="mono-box" id="connOpenAIUrl">http://127.0.0.1:8082/v1</code>
+              <button type="button" class="btn btn-secondary btn-xs" data-copy-target="connOpenAIUrl">Copy</button>
+            </div>
+            <p class="hint">Supports <code>/v1/chat/completions</code>, <code>/v1/responses</code>, <code>/v1/models</code>.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Anthropic Base URL</div>
+            <div class="copy-row">
+              <code class="mono-box" id="connAnthropicUrl">http://127.0.0.1:8082</code>
+              <button type="button" class="btn btn-secondary btn-xs" data-copy-target="connAnthropicUrl">Copy</button>
+            </div>
+            <p class="hint">Supports <code>/v1/messages</code> &amp; <code>/v1/messages/count_tokens</code>.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Gateway Auth Token</div>
+            <div class="copy-row">
+              <code class="mono-box" id="connTokenDisplay">••••••••</code>
+              <button type="button" class="btn btn-secondary btn-xs" id="btnRevealToken">Reveal</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="btnCopyToken">Copy</button>
+            </div>
+            <p class="hint">Pass as <code>Authorization: Bearer &lt;token&gt;</code> or <code>x-api-key</code>.</p>
+          </div>
+        </div>
+
+        <div class="card mt-lg">
+          <div class="card-head">
+            <div>
+              <h2>Client Integration Snippets</h2>
+              <p class="muted">Ready-to-paste configuration for external tools and scripts.</p>
+            </div>
+            <div class="inline-controls">
+              <label class="field-inline">
+                <span>Client</span>
+                <select id="snippetClientSelect" class="select select-sm">
+                  <option value="curl-openai">cURL (OpenAI Chat)</option>
+                  <option value="curl-anthropic">cURL (Anthropic Messages)</option>
+                  <option value="python-openai">Python (openai SDK)</option>
+                  <option value="claude-code">Claude Code (external CLI)</option>
+                  <option value="opencode-cline">Cursor / Cline / OpenCode</option>
+                  <option value="aider">Aider CLI</option>
+                </select>
+              </label>
+              <label class="field-inline">
+                <span>Model</span>
+                <select id="snippetModelSelect" class="select select-sm">
+                  <option value="cosplay-default">cosplay-default</option>
+                  <option value="cosplay-coding">cosplay-coding</option>
+                  <option value="cosplay-fast">cosplay-fast</option>
+                  <option value="cosplay-reasoning">cosplay-reasoning</option>
+                  <option value="cosplay-research">cosplay-research</option>
+                </select>
+              </label>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCopySnippet">Copy Snippet</button>
+            </div>
+          </div>
+          <pre class="code-block" id="snippetCodeBlock"></pre>
+        </div>
+
+        <div class="card mt-lg">
+          <div class="card-head">
+            <div>
+              <h2>Recent Gateway Traffic</h2>
+              <p class="muted" id="activityStats">0 requests · 0 errors</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshActivity">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Endpoint</th>
+                  <th>Requested</th>
+                  <th>Routed Target</th>
+                  <th>Status</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody id="activityTableBody">
+                <tr><td colspan="6" class="empty-cell">No proxy requests recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Providers View -->
+      <section id="view-providers" class="view" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Upstream Providers</h1>
+            <p class="muted">Manage API keys, local runtimes (Ollama / LM Studio / vLLM), and discovered models.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnAddProvider">Add Provider</button>
+          </div>
+        </div>
+
+        <div id="providersEmpty" class="empty-box" hidden>
+          <h2>No upstream providers configured</h2>
+          <p class="muted">Add an OpenAI-compatible endpoint, Anthropic, Gemini, OpenRouter, NVIDIA NIM, or a local Ollama/vLLM server.</p>
+          <button type="button" class="btn btn-primary" id="btnEmptyAddProvider">Add Your First Provider</button>
+        </div>
+
+        <div id="providersGrid" class="providers-grid"></div>
+      </section>
+
+      <!-- Routing View -->
+      <section id="view-routing" class="view" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Model Routing</h1>
+            <p class="muted">Map virtual gateway model IDs (<code>cosplay-default</code>, <code>cosplay-coding</code>, etc.) and fallback chains. Direct model IDs from any enabled provider also work automatically.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnSaveRouting">Save All Routing</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div id="routingSlotsList" class="slot-list"></div>
+        </div>
+      </section>
+
+      <!-- Thinking View -->
+      <section id="view-thinking" class="view" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Thinking &amp; Reasoning Arbitration</h1>
+            <p class="muted">Set per-slot reasoning effort limits. <strong>Auto</strong> honors client requests; explicit levels override and clamp to each model's verified capability.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btnSaveThinking">Save All Thinking</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div id="thinkingSlotsList" class="slot-list"></div>
+        </div>
+      </section>
+
+      <!-- Settings View -->
+      <section id="view-settings" class="view" hidden>
+        <div class="page-head">
+          <div>
+            <h1>Runtime &amp; Diagnostics</h1>
+            <p class="muted">Configure network timeouts, per-provider rate limits, auth token rotation, and inspect live runtime health.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <form class="card" id="runtimeForm">
+            <h2>Gateway Runtime</h2>
+            <div class="form-grid mt-md">
+              <label class="field">
+                <span>Listen Port</span>
+                <input type="number" id="rtPort" min="1024" max="65535" required />
+                <small class="hint" id="rtPortHint" hidden>Port changed — restart Cosplay for the new port to take effect.</small>
+              </label>
+              <label class="field">
+                <span>Connection Timeout (sec)</span>
+                <input type="number" id="rtConnTimeout" min="1" max="300" required />
+              </label>
+              <label class="field">
+                <span>HTTP Read Timeout (sec)</span>
+                <input type="number" id="rtReadTimeout" min="5" max="3600" required />
+              </label>
+              <label class="field">
+                <span>Rate Limit Requests (0 = disabled)</span>
+                <input type="number" id="rtRateReqs" min="0" max="10000" required />
+              </label>
+              <label class="field">
+                <span>Rate Limit Window (sec)</span>
+                <input type="number" id="rtRateSecs" min="1" max="3600" required />
+              </label>
+            </div>
+            <div class="form-actions mt-md">
+              <button type="submit" class="btn btn-primary btn-sm" id="btnSaveRuntime">Save Settings</button>
+            </div>
+          </form>
+
+          <div class="card">
+            <h2>Security &amp; Diagnostics</h2>
+            <div class="kv-list mt-md">
+              <div class="kv-row">
+                <span class="muted">Gateway Auth Token</span>
+                <div class="inline-controls">
+                  <code class="mono-inline" id="rtTokenMasked">••••••••</code>
+                  <button type="button" class="btn btn-secondary btn-xs" id="btnRegenerateToken">Rotate Token</button>
+                </div>
+              </div>
+              <div class="kv-row">
+                <span class="muted">Config Directory</span>
+                <code class="mono-inline" id="diagConfigDir">—</code>
+              </div>
+              <div class="kv-row">
+                <span class="muted">Runtime / Memory</span>
+                <span class="mono-inline" id="diagRuntimeMem">—</span>
+              </div>
+              <div class="kv-row">
+                <span class="muted">Admin Endpoint Access</span>
+                <span>Loopback only + CSRF protected</span>
+              </div>
+            </div>
+            <div class="form-actions mt-md">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnRunDiagnostics">Refresh Diagnostics</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btnOpenResetModal">Reset Config</button>
+            </div>
+            <pre class="code-block code-block-sm mt-md" id="diagnosticsOutput" hidden></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Provider Modal -->
+    <div id="providerModal" class="modal-backdrop" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
+        <div class="modal-head">
+          <h2 id="providerModalTitle">Add Provider</h2>
+          <button type="button" class="btn btn-ghost btn-xs" data-close-modal="providerModal">Close</button>
+        </div>
+        <form id="providerForm" class="modal-body">
+          <input type="hidden" id="provEditId" />
+
+          <div class="preset-bar">
+            <span class="muted">Quick Presets:</span>
+            <div class="preset-chips" id="presetChips"></div>
+          </div>
+
+          <div class="form-grid mt-md">
+            <label class="field">
+              <span>Name</span>
+              <input type="text" id="provName" placeholder="e.g. OpenRouter, NVIDIA NIM, Local Ollama" required />
+            </label>
+            <label class="field">
+              <span>API Protocol</span>
+              <select id="provApiType">
+                <option value="openai_compatible">OpenAI Compatible (/chat/completions)</option>
+                <option value="anthropic">Anthropic (/v1/messages)</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="local">Local (Ollama / vLLM / LM Studio)</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="field mt-md">
+            <span>Base URL</span>
+            <input type="text" id="provBaseUrl" placeholder="https://api.openai.com/v1" />
+          </label>
+
+          <label class="field mt-md">
+            <span>API Key <small class="muted" id="provKeyHint">(stored locally in ~/.cosplay/providers.json)</small></span>
+            <input type="password" id="provApiKey" placeholder="sk-..." autocomplete="off" />
+          </label>
+
+          <label class="field mt-md">
+            <span>Custom Headers (optional JSON)</span>
+            <textarea id="provHeaders" rows="2" placeholder='{"HTTP-Referer": "http://localhost"}'></textarea>
+          </label>
+
+          <label class="checkbox-row mt-md" id="provEnabledRow" hidden>
+            <input type="checkbox" id="provEnabled" checked />
+            <span>Provider enabled</span>
+          </label>
+
+          <div id="provValidateResult" class="notice mt-md" hidden></div>
+
+          <div class="modal-foot">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnValidateProvider">Test Connection</button>
+            <div class="inline-controls">
+              <button type="button" class="btn btn-ghost btn-sm" data-close-modal="providerModal">Cancel</button>
+              <button type="submit" class="btn btn-primary btn-sm" id="btnSaveProvider">Save Provider</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Models Modal -->
+    <div id="modelsModal" class="modal-backdrop" hidden>
+      <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="modelsModalTitle">
+        <div class="modal-head">
+          <div>
+            <h2 id="modelsModalTitle">Provider Models</h2>
+            <p class="muted" id="modelsModalSub"></p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" data-close-modal="modelsModal">Close</button>
+        </div>
+        <div class="modal-body">
+          <div class="toolbar">
+            <input type="search" id="modelsSearchInput" class="input-search" placeholder="Filter models..." />
+            <div class="inline-controls">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnModalRefreshModels">Refresh List</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnModalCheckAll">Check All Working</button>
+            </div>
+          </div>
+          <div id="modelsListBody" class="models-list mt-md"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reset Confirm Modal -->
+    <div id="resetModal" class="modal-backdrop" hidden>
+      <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle">
+        <div class="modal-head">
+          <h2 id="resetModalTitle">Reset Configuration</h2>
+          <button type="button" class="btn btn-ghost btn-xs" data-close-modal="resetModal">Close</button>
+        </div>
+        <div class="modal-body">
+          <p class="muted">This removes all saved providers, routing rules, thinking overrides, and rotates the gateway auth token.</p>
+          <div class="modal-foot mt-lg">
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="resetModal">Cancel</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btnConfirmReset">Confirm Reset</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+    <script src="/static/app.js"></script>
+  </body>
+</html>
