@@ -1,19 +1,27 @@
-# Encoding rules (see README §5)
-# Batch files must stay CRLF (SFX header, launchers)
+# Batch files must stay CRLF (UTF-8 no BOM)
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
-# Python / PowerShell / JSON / docs: LF, no BOM
-*.py text eol=lf
+# Source, scripts, web assets, and docs: LF, UTF-8 no BOM
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
+*.cs text eol=lf
 *.ps1 text eol=lf
+*.sh text eol=lf
 *.json text eol=lf
 *.md text eol=lf
+*.svg text eol=lf
 *.js text eol=lf
 *.css text eol=lf
 *.html text eol=lf
 *.txt text eol=lf
 
-# Binary assets
+# Binary assets and release archives
 *.png binary
 *.ico binary
+*.syso binary
 *.exe binary
+*.zip binary
+*.gz binary
+Releases/portable/* binary
