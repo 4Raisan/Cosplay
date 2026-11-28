@@ -1,0 +1,748 @@
+package proxy
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"cosplay/internal/config"
+)
+
+type ResponsesRequest struct {
+	Model           string           `json:"model"`
+	Input           any              `json:"input"`
+	Instructions    string           `json:"instructions,omitempty"`
+	MaxOutputTokens *int             `json:"max_output_tokens,omitempty"`
+	Tools           []map[string]any `json:"tools,omitempty"`
+	Stream          bool             `json:"stream,omitempty"`
+	Temperature     *float64         `json:"temperature,omitempty"`
+	TopP            *float64         `json:"top_p,omitempty"`
+	OutputConfig    map[string]any   `json:"output_config,omitempty"`
+	Reasoning       map[string]any   `json:"reasoning,omitempty"`
+}
+
+func (r *ResponsesRequest) clientEffort() string {
+	if r.Reasoning != nil {
+		if eff, _ := r.Reasoning["effort"].(string); eff != "" {
+			return eff
+		}
+	}
+	if r.OutputConfig != nil {
+		if eff, _ := r.OutputConfig["effort"].(string); eff != "" {
+			return eff
+		}
+	}
+	return ""
+}
+
+func (r *ResponsesRequest) toOpenAIChatPayload(target RouteTarget, directive EffortDirective) map[string]any {
+	var messages []map[string]any
+	if strings.TrimSpace(r.Instructions) != "" {
+		messages = append(messages, map[string]any{"role": "system", "content": r.Instructions})
+	}
+
+	switch inp := r.Input.(type) {
+	case string:
+		if inp != "" {
+			messages = append(messages, map[string]any{"role": "user", "content": inp})
+		}
+	case []any:
+		for _, itemRaw := range inp {
+			switch it := itemRaw.(type) {
+			case string:
+				messages = append(messages, map[string]any{"role": "user", "content": it})
+			case map[string]any:
+				typ, _ := it["type"].(string)
+				switch typ {
+				case "function_call":
+					callID, _ := it["call_id"].(string)
+					if callID == "" {
+						callID, _ = it["id"].(string)
+					}
+					name, _ := it["name"].(string)
+					args, _ := it["arguments"].(string)
+					messages = append(messages, map[string]any{
+						"role":    "assistant",
+						"content": nil,
+						"tool_calls": []map[string]any{
+							{
+								"id":   callID,
+								"type": "function",
+								"function": map[string]any{
+									"name":      name,
+									"arguments": args,
+								},
+							},
+						},
+					})
+				case "function_call_output":
+					callID, _ := it["call_id"].(string)
+					outputText := ""
+					switch outVal := it["output"].(type) {
+					case string:
+						outputText = outVal
+					default:
+						b, _ := json.Marshal(outVal)
+						outputText = string(b)
+					}
+					messages = append(messages, map[string]any{
+						"role":         "tool",
+						"tool_call_id": callID,
+						"content":      outputText,
+					})
+				default:
+					role, _ := it["role"].(string)
+					if role == "" {
+						role = "user"
+					}
+					txt := extractPlainText(it["content"])
+					if txt != "" {
+						messages = append(messages, map[string]any{"role": role, "content": txt})
+					}
+				}
+			}
+		}
+	}
+
+	payload := map[string]any{
+		"model":    target.Model,
+		"messages": messages,
+		"stream":   r.Stream,
+	}
+	if r.MaxOutputTokens != nil && *r.MaxOutputTokens > 0 {
+		payload["max_tokens"] = *r.MaxOutputTokens
+	}
+	if r.Temperature != nil {
+		payload["temperature"] = *r.Temperature
+	}
+	if r.TopP != nil {
+		payload["top_p"] = *r.TopP
+	}
+	if len(r.Tools) > 0 {
+		var tools []map[string]any
+		for _, t := range r.Tools {
+			name, _ := t["name"].(string)
+			if name == "" {
+				if fn, ok := t["function"].(map[string]any); ok {
+					tools = append(tools, map[string]any{"type": "function", "function": fn})
+				}
+				continue
+			}
+			params, _ := t["parameters"].(map[string]any)
+			if params == nil {
+				params = map[string]any{"type": "object", "properties": map[string]any{}}
+			}
+			desc, _ := t["description"].(string)
+			tools = append(tools, map[string]any{
+				"type": "function",
+				"function": map[string]any{
+					"name":        name,
+					"description": desc,
+					"parameters":  params,
+				},
+			})
+		}
+		if len(tools) > 0 {
+			payload["tools"] = tools
+		}
+	}
+	ApplyOpenAIEffort(payload, directive)
+	return payload
+}
+
+func HandleOpenAIResponses(
+	w http.ResponseWriter,
+	r *http.Request,
+	cfg *config.Manager,
+	uc *UpstreamClient,
+	rl *RateLimiter,
+	act *ActivityBuffer,
+) {
+	start := time.Now()
+	rid := newRequestID(r)
+	if err := RequireProxyAuth(r, cfg); err != nil {
+		WriteOpenAIError(w, err.Status, err.Type, err.Message)
+		return
+	}
+
+	var payload ResponsesRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 32<<20)).Decode(&payload); err != nil {
+		WriteOpenAIError(w, http.StatusBadRequest, "invalid_request_error", "Invalid JSON body: "+err.Error())
+		return
+	}
+
+	gatewayModel := strings.TrimSpace(payload.Model)
+	if gatewayModel == "" {
+		gatewayModel = "cosplay-default"
+	}
+
+	primary, routeErr := ResolveRoute(gatewayModel, cfg)
+	if routeErr != nil {
+		act.Record(ActivityEntry{
+			Endpoint:       "/v1/responses",
+			RequestedModel: gatewayModel,
+			StatusCode:     routeErr.Status,
+			LatencyMs:      time.Since(start).Milliseconds(),
+			Stream:         payload.Stream,
+			Error:          routeErr.Message,
+		})
+		WriteOpenAIError(w, routeErr.Status, routeErr.Type, routeErr.Message)
+		return
+	}
+
+	attempts := append([]RouteTarget{primary}, FallbackTargets(primary, cfg)...)
+	rtSettings := cfg.Runtime.Get()
+	clientEffort := payload.clientEffort()
+
+	var (
+		chosenResp   *http.Response
+		chosenTarget RouteTarget
+		lastErr      *ProxyError
+	)
+
+	for _, attempt := range attempts {
+		if rlErr := rl.Check(attempt.ProviderID, rtSettings.RateLimitRequests, rtSettings.RateLimitSeconds); rlErr != nil {
+			lastErr = rlErr
+			continue
+		}
+		directive := ResolveEffort(cfg, attempt, clientEffort)
+		chatPayload := payload.toOpenAIChatPayload(attempt, directive)
+		var resp *http.Response
+		var upErr *ProxyError
+
+		if attempt.ApiType == config.ApiAnthropic {
+			anthPayload := openAIChatToAnthropicPayload(chatPayload, attempt, directive)
+			resp, upErr = uc.SendAnthropicMessages(r.Context(), attempt, anthPayload, payload.Stream)
+		} else {
+			resp, upErr = uc.SendOpenAIChat(r.Context(), attempt, chatPayload, payload.Stream)
+		}
+		if upErr != nil {
+			lastErr = upErr
+			continue
+		}
+		chosenResp = resp
+		chosenTarget = attempt
+		break
+	}
+
+	if chosenResp == nil {
+		if lastErr == nil {
+			lastErr = NewUpstreamError(http.StatusBadGateway, "All providers failed.")
+		}
+		act.Record(ActivityEntry{
+			Endpoint:       "/v1/responses",
+			RequestedModel: gatewayModel,
+			ProviderName:   primary.ProviderName,
+			UpstreamModel:  primary.Model,
+			StatusCode:     lastErr.Status,
+			LatencyMs:      time.Since(start).Milliseconds(),
+			Stream:         payload.Stream,
+			Error:          lastErr.Message,
+		})
+		WriteOpenAIError(w, lastErr.Status, lastErr.Type, lastErr.Message)
+		return
+	}
+	defer chosenResp.Body.Close()
+
+	cfg.ModelCaps.MarkModelUsed(chosenTarget.ProviderID, chosenTarget.Model, HeuristicRank(chosenTarget.Model))
+
+	responseID := "resp_" + rid
+	msgID := "msg_" + rid
+	created := time.Now().Unix()
+
+	if !payload.Stream {
+		var openAIResp map[string]any
+		if chosenTarget.ApiType == config.ApiAnthropic {
+			var anth map[string]any
+			if err := json.NewDecoder(io.LimitReader(chosenResp.Body, 32<<20)).Decode(&anth); err != nil {
+				WriteOpenAIError(w, http.StatusBadGateway, "api_error", "Failed decoding upstream response: "+err.Error())
+				return
+			}
+			openAIResp = anthToOpenAIChatShape(anth)
+		} else {
+			if err := json.NewDecoder(io.LimitReader(chosenResp.Body, 32<<20)).Decode(&openAIResp); err != nil {
+				WriteOpenAIError(w, http.StatusBadGateway, "api_error", "Failed decoding upstream response: "+err.Error())
+				return
+			}
+		}
+		out := buildResponsesObjectFromChat(openAIResp, responseID, msgID, gatewayModel, created)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(out)
+		act.Record(ActivityEntry{
+			Endpoint:       "/v1/responses",
+			RequestedModel: gatewayModel,
+			ProviderName:   chosenTarget.ProviderName,
+			UpstreamModel:  chosenTarget.Model,
+			StatusCode:     http.StatusOK,
+			LatencyMs:      time.Since(start).Milliseconds(),
+			Stream:         false,
+		})
+		return
+	}
+
+	// Streaming Responses API
+	setSSEHeaders(w, rid)
+	flusher, _ := w.(http.Flusher)
+
+	emit := func(ev string, data any) {
+		_, _ = io.WriteString(w, FormatAnthropicSSE(ev, data))
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}
+
+	emit("response.created", map[string]any{
+		"type":     "response.created",
+		"response": responseSkeleton(responseID, gatewayModel, created, "in_progress"),
+	})
+	emit("response.in_progress", map[string]any{
+		"type":     "response.in_progress",
+		"response": responseSkeleton(responseID, gatewayModel, created, "in_progress"),
+	})
+	emit("response.output_item.added", map[string]any{
+		"type":         "response.output_item.added",
+		"output_index": 0,
+		"item": map[string]any{
+			"id":      msgID,
+			"type":    "message",
+			"status":  "in_progress",
+			"role":    "assistant",
+			"content": []any{},
+		},
+	})
+	emit("response.content_part.added", map[string]any{
+		"type":          "response.content_part.added",
+		"item_id":       msgID,
+		"output_index":  0,
+		"content_index": 0,
+		"part":          map[string]any{"type": "output_text", "text": "", "annotations": []any{}},
+	})
+
+	type respToolCall struct {
+		itemID      string
+		callID      string
+		name        string
+		args        strings.Builder
+		outputIndex int
+		added       bool
+	}
+
+	var textBuf strings.Builder
+	var usageMap map[string]any
+	var finishReason string
+	tools := make(map[int]*respToolCall)
+
+	handleChunk := func(chunk map[string]any) {
+		if u, ok := chunk["usage"].(map[string]any); ok && len(u) > 0 {
+			usageMap = u
+		}
+		choices, _ := chunk["choices"].([]any)
+		for _, cRaw := range choices {
+			c, ok := cRaw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if fr, _ := c["finish_reason"].(string); fr != "" {
+				finishReason = fr
+			}
+			delta, _ := c["delta"].(map[string]any)
+			if delta == nil {
+				continue
+			}
+			if txt, _ := delta["content"].(string); txt != "" {
+				textBuf.WriteString(txt)
+				emit("response.output_text.delta", map[string]any{
+					"type":          "response.output_text.delta",
+					"item_id":       msgID,
+					"output_index":  0,
+					"content_index": 0,
+					"delta":         txt,
+				})
+			}
+			if tcs, ok := delta["tool_calls"].([]any); ok {
+				for _, tcRaw := range tcs {
+					tc, ok := tcRaw.(map[string]any)
+					if !ok {
+						continue
+					}
+					idx, _ := asInt(tc["index"])
+					st, ok := tools[idx]
+					if !ok {
+						st = &respToolCall{
+							itemID:      fmt.Sprintf("fc_%s_%d", rid, idx),
+							outputIndex: idx + 1,
+						}
+						tools[idx] = st
+					}
+					if id, _ := tc["id"].(string); id != "" {
+						st.callID = id
+					}
+					fn, _ := tc["function"].(map[string]any)
+					if fn != nil {
+						if name, _ := fn["name"].(string); name != "" {
+							st.name = name
+						}
+						if !st.added && st.name != "" {
+							st.added = true
+							cid := st.callID
+							if cid == "" {
+								cid = fmt.Sprintf("call_%d", idx)
+							}
+							st.callID = cid
+							emit("response.output_item.added", map[string]any{
+								"type":         "response.output_item.added",
+								"output_index": st.outputIndex,
+								"item": map[string]any{
+									"id":        st.itemID,
+									"type":      "function_call",
+									"status":    "in_progress",
+									"call_id":   cid,
+									"name":      st.name,
+									"arguments": "",
+								},
+							})
+						}
+						if args, _ := fn["arguments"].(string); args != "" {
+							st.args.WriteString(args)
+							if st.added {
+								emit("response.function_call_arguments.delta", map[string]any{
+									"type":         "response.function_call_arguments.delta",
+									"item_id":      st.itemID,
+									"output_index": st.outputIndex,
+									"delta":        args,
+								})
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	var streamErr error
+	if chosenTarget.ApiType == config.ApiAnthropic {
+		anthToolMap := make(map[int]int)
+		nextAnthTool := 0
+		streamErr = IterSSE(chosenResp.Body, func(ev, data string) error {
+			var obj map[string]any
+			if json.Unmarshal([]byte(data), &obj) != nil {
+				return nil
+			}
+			typ, _ := obj["type"].(string)
+			if typ == "" {
+				typ = ev
+			}
+			switch typ {
+			case "content_block_start":
+				bidx, _ := asInt(obj["index"])
+				cb, _ := obj["content_block"].(map[string]any)
+				if cb != nil && cb["type"] == "tool_use" {
+					ti := nextAnthTool
+					nextAnthTool++
+					anthToolMap[bidx] = ti
+					handleChunk(map[string]any{
+						"choices": []map[string]any{{
+							"delta": map[string]any{
+								"tool_calls": []map[string]any{{
+									"index": ti,
+									"id":    cb["id"],
+									"function": map[string]any{
+										"name":      cb["name"],
+										"arguments": "",
+									},
+								}},
+							},
+						}},
+					})
+				}
+			case "content_block_delta":
+				bidx, _ := asInt(obj["index"])
+				d, _ := obj["delta"].(map[string]any)
+				if d == nil {
+					return nil
+				}
+				switch d["type"] {
+				case "text_delta":
+					if txt, _ := d["text"].(string); txt != "" {
+						handleChunk(map[string]any{"choices": []map[string]any{{"delta": map[string]any{"content": txt}}}})
+					}
+				case "input_json_delta":
+					if pj, _ := d["partial_json"].(string); pj != "" {
+						handleChunk(map[string]any{
+							"choices": []map[string]any{{
+								"delta": map[string]any{
+									"tool_calls": []map[string]any{{
+										"index":    anthToolMap[bidx],
+										"function": map[string]any{"arguments": pj},
+									}},
+								},
+							}},
+						})
+					}
+				}
+			case "message_delta":
+				if u, ok := obj["usage"].(map[string]any); ok {
+					ot, _ := asInt(u["output_tokens"])
+					usageMap = map[string]any{"completion_tokens": ot}
+				}
+			}
+			return nil
+		})
+	} else {
+		streamErr = IterSSE(chosenResp.Body, func(_ string, data string) error {
+			if data == "[DONE]" {
+				return io.EOF
+			}
+			var chunk map[string]any
+			if json.Unmarshal([]byte(data), &chunk) == nil {
+				handleChunk(chunk)
+			}
+			return nil
+		})
+	}
+
+	if streamErr != nil && streamErr != io.EOF {
+		failed := responseSkeleton(responseID, gatewayModel, created, "failed")
+		failed["error"] = map[string]any{"code": "server_error", "message": streamErr.Error()}
+		emit("response.failed", map[string]any{"type": "response.failed", "response": failed})
+		act.Record(ActivityEntry{
+			Endpoint:       "/v1/responses",
+			RequestedModel: gatewayModel,
+			ProviderName:   chosenTarget.ProviderName,
+			UpstreamModel:  chosenTarget.Model,
+			StatusCode:     http.StatusBadGateway,
+			LatencyMs:      time.Since(start).Milliseconds(),
+			Stream:         true,
+			Error:          streamErr.Error(),
+		})
+		return
+	}
+
+	fullText := textBuf.String()
+	emit("response.output_text.done", map[string]any{
+		"type":          "response.output_text.done",
+		"item_id":       msgID,
+		"output_index":  0,
+		"content_index": 0,
+		"text":          fullText,
+	})
+	emit("response.content_part.done", map[string]any{
+		"type":          "response.content_part.done",
+		"item_id":       msgID,
+		"output_index":  0,
+		"content_index": 0,
+		"part":          map[string]any{"type": "output_text", "text": fullText, "annotations": []any{}},
+	})
+
+	msgItem := map[string]any{
+		"id":     msgID,
+		"type":   "message",
+		"status": "completed",
+		"role":   "assistant",
+		"content": []map[string]any{
+			{"type": "output_text", "text": fullText, "annotations": []any{}},
+		},
+	}
+	emit("response.output_item.done", map[string]any{
+		"type":         "response.output_item.done",
+		"output_index": 0,
+		"item":         msgItem,
+	})
+
+	outputItems := []map[string]any{msgItem}
+	for i := 0; i < len(tools); i++ {
+		st, ok := tools[i]
+		if !ok {
+			continue
+		}
+		if st.callID == "" {
+			st.callID = fmt.Sprintf("call_%d", i)
+		}
+		fcItem := map[string]any{
+			"id":        st.itemID,
+			"type":      "function_call",
+			"status":    "completed",
+			"call_id":   st.callID,
+			"name":      st.name,
+			"arguments": st.args.String(),
+		}
+		emit("response.function_call_arguments.done", map[string]any{
+			"type":         "response.function_call_arguments.done",
+			"item_id":      st.itemID,
+			"output_index": st.outputIndex,
+			"arguments":    st.args.String(),
+		})
+		emit("response.output_item.done", map[string]any{
+			"type":         "response.output_item.done",
+			"output_index": st.outputIndex,
+			"item":         fcItem,
+		})
+		outputItems = append(outputItems, fcItem)
+	}
+
+	inTok, _ := asInt(usageMap["prompt_tokens"])
+	outTok, _ := asInt(usageMap["completion_tokens"])
+	completed := responseSkeleton(responseID, gatewayModel, created, "completed")
+	completed["output"] = outputItems
+	completed["usage"] = map[string]any{
+		"input_tokens":         inTok,
+		"input_tokens_details": map[string]any{},
+		"output_tokens":        outTok,
+		"output_tokens_details": map[string]any{},
+		"total_tokens":         inTok + outTok,
+	}
+	if finishReason == "length" {
+		completed["incomplete_details"] = map[string]any{"reason": "max_output_tokens"}
+	}
+	emit("response.completed", map[string]any{
+		"type":     "response.completed",
+		"response": completed,
+	})
+	act.Record(ActivityEntry{
+		Endpoint:       "/v1/responses",
+		RequestedModel: gatewayModel,
+		ProviderName:   chosenTarget.ProviderName,
+		UpstreamModel:  chosenTarget.Model,
+		StatusCode:     http.StatusOK,
+		LatencyMs:      time.Since(start).Milliseconds(),
+		Stream:         true,
+	})
+}
+
+func anthToOpenAIChatShape(anth map[string]any) map[string]any {
+	var txt strings.Builder
+	var tcs []map[string]any
+	if blocks, ok := anth["content"].([]any); ok {
+		for _, bRaw := range blocks {
+			b, ok := bRaw.(map[string]any)
+			if !ok {
+				continue
+			}
+			switch b["type"] {
+			case "text":
+				if s, _ := b["text"].(string); s != "" {
+					txt.WriteString(s)
+				}
+			case "tool_use":
+				args, _ := json.Marshal(b["input"])
+				tcs = append(tcs, map[string]any{
+					"id":   b["id"],
+					"type": "function",
+					"function": map[string]any{
+						"name":      b["name"],
+						"arguments": string(args),
+					},
+				})
+			}
+		}
+	}
+	usage, _ := anth["usage"].(map[string]any)
+	inTok, _ := asInt(usage["input_tokens"])
+	outTok, _ := asInt(usage["output_tokens"])
+	return map[string]any{
+		"choices": []map[string]any{{
+			"message": map[string]any{
+				"content":    txt.String(),
+				"tool_calls": tcs,
+			},
+		}},
+		"usage": map[string]any{
+			"prompt_tokens":     inTok,
+			"completion_tokens": outTok,
+		},
+	}
+}
+
+func buildResponsesObjectFromChat(openAIResp map[string]any, responseID, msgID, gatewayModel string, created int64) map[string]any {
+	choices, _ := openAIResp["choices"].([]any)
+	var choice map[string]any
+	if len(choices) > 0 {
+		choice, _ = choices[0].(map[string]any)
+	}
+	msg, _ := choice["message"].(map[string]any)
+	txt, _ := msg["content"].(string)
+
+	output := []map[string]any{
+		{
+			"id":     msgID,
+			"type":   "message",
+			"status": "completed",
+			"role":   "assistant",
+			"content": []map[string]any{
+				{"type": "output_text", "text": txt, "annotations": []any{}},
+			},
+		},
+	}
+	if tcs, ok := msg["tool_calls"].([]any); ok {
+		for i, tcRaw := range tcs {
+			tc, ok := tcRaw.(map[string]any)
+			if !ok {
+				continue
+			}
+			fn, _ := tc["function"].(map[string]any)
+			id, _ := tc["id"].(string)
+			if id == "" {
+				id = fmt.Sprintf("call_%d", i)
+			}
+			name, _ := fn["name"].(string)
+			args, _ := fn["arguments"].(string)
+			output = append(output, map[string]any{
+				"id":        fmt.Sprintf("fc_%s_%d", responseID, i),
+				"type":      "function_call",
+				"status":    "completed",
+				"call_id":   id,
+				"name":      name,
+				"arguments": args,
+			})
+		}
+	}
+
+	usage, _ := openAIResp["usage"].(map[string]any)
+	inTok, _ := asInt(usage["prompt_tokens"])
+	outTok, _ := asInt(usage["completion_tokens"])
+	resp := responseSkeleton(responseID, gatewayModel, created, "completed")
+	resp["output"] = output
+	resp["usage"] = map[string]any{
+		"input_tokens":          inTok,
+		"input_tokens_details":  map[string]any{},
+		"output_tokens":         outTok,
+		"output_tokens_details": map[string]any{},
+		"total_tokens":          inTok + outTok,
+	}
+	return resp
+}
+
+func responseSkeleton(id, model string, created int64, status string) map[string]any {
+	return map[string]any{
+		"id":                   id,
+		"object":               "response",
+		"created_at":           created,
+		"status":               status,
+		"model":                model,
+		"output":               []any{},
+		"error":                nil,
+		"incomplete_details":   nil,
+		"instructions":         nil,
+		"max_output_tokens":    nil,
+		"parallel_tool_calls":  true,
+		"previous_response_id": nil,
+		"reasoning":            nil,
+		"store":                false,
+		"temperature":          1.0,
+		"text":                 map[string]any{"format": map[string]any{"type": "text"}},
+		"tool_choice":          "auto",
+		"tools":                []any{},
+		"top_p":                1.0,
+		"truncation":           "disabled",
+		"usage": map[string]any{
+			"input_tokens":          0,
+			"input_tokens_details":  map[string]any{},
+			"output_tokens":         0,
+			"output_tokens_details": map[string]any{},
+			"total_tokens":          0,
+		},
+	}
+}
