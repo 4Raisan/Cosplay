@@ -1,0 +1,296 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 450" width="1120" height="450" role="img" aria-label="Cosplay v5.0 Gateway Architecture Diagram">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b0d13" />
+      <stop offset="100%" stop-color="#121620" />
+    </linearGradient>
+    <linearGradient id="hdrLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3b82f6" />
+      <stop offset="50%" stop-color="#e11d48" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#60a5fa" />
+    </marker>
+    <marker id="arrowRose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#fb7185" />
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="5" refY="8" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1.5 1 L 5 8.5 L 8.5 1 z" fill="#fbbf24" />
+    </marker>
+
+    <!-- Reusable Vector Icon Symbols (24x24 viewBox) -->
+    <symbol id="ic-mask" viewBox="0 0 24 24">
+      <path d="M5 7c0-2 3-3 7-3s7 1 7 3l-1 8c-1.5 3.5-4 5-6 5.5C10 20 7.5 18.5 6 15Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+      <path d="M8 10.5l2.5 1M16 10.5l-2.5 1M9.5 15.5c1.5 1 3.5 1 5 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+    </symbol>
+    <symbol id="ic-code" viewBox="0 0 24 24">
+      <polyline points="8 7 3 12 8 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <polyline points="16 7 21 12 16 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <line x1="13.5" y1="5" x2="10.5" y2="19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+    </symbol>
+    <symbol id="ic-terminal" viewBox="0 0 24 24">
+      <rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+      <polyline points="7 9 11 12 7 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <line x1="13" y1="15" x2="17" y2="15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+    </symbol>
+    <symbol id="ic-ide" viewBox="0 0 24 24">
+      <rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+      <line x1="9" y1="4" x2="9" y2="20" stroke="currentColor" stroke-width="1.6" />
+      <line x1="12" y1="9" x2="18" y2="9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      <line x1="12" y1="13" x2="17" y2="13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+    </symbol>
+    <symbol id="ic-globe" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" />
+      <path d="M3.5 12h17M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="1.5" />
+    </symbol>
+    <symbol id="ic-shield" viewBox="0 0 24 24">
+      <path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+      <polyline points="9.2 12 11.2 14 15 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="ic-gauge" viewBox="0 0 24 24">
+      <path d="M4.5 16.5a8.5 8.5 0 1 1 15 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      <line x1="12" y1="13" x2="16" y2="9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      <circle cx="12" cy="13" r="1.5" fill="currentColor" />
+    </symbol>
+    <symbol id="ic-route" viewBox="0 0 24 24">
+      <circle cx="6" cy="18" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8" />
+      <circle cx="18" cy="6" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8" />
+      <path d="M8.3 18H13a3 3 0 0 0 3-3V9a3 3 0 0 1 2-2.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      <circle cx="18" cy="18" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8" />
+    </symbol>
+    <symbol id="ic-brain" viewBox="0 0 24 24">
+      <path d="M13 3L5 14h6l-1 7 8-11h-6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="ic-exchange" viewBox="0 0 24 24">
+      <polyline points="17 3 21 7 17 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <line x1="4" y1="7" x2="20" y2="7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      <polyline points="7 21 3 17 7 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <line x1="20" y1="17" x2="4" y2="17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+    </symbol>
+    <symbol id="ic-failover" viewBox="0 0 24 24">
+      <path d="M20 11a8 8 0 0 0-14.5-3.5M4 4v4h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M4 13a8 8 0 0 0 14.5 3.5M20 20v-4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="ic-sliders" viewBox="0 0 24 24">
+      <line x1="4" y1="7" x2="20" y2="7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      <circle cx="9" cy="7" r="2.2" fill="#11151d" stroke="currentColor" stroke-width="1.8" />
+      <line x1="4" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      <circle cx="15" cy="12" r="2.2" fill="#11151d" stroke="currentColor" stroke-width="1.8" />
+      <line x1="4" y1="17" x2="20" y2="17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      <circle cx="10" cy="17" r="2.2" fill="#111822" stroke="currentColor" stroke-width="1.8" />
+    </symbol>
+    <symbol id="ic-db" viewBox="0 0 24 24">
+      <ellipse cx="12" cy="6" rx="7.5" ry="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+      <path d="M4.5 6v6c0 1.6 3.4 3 7.5 3s7.5-1.4 7.5-3V6" fill="none" stroke="currentColor" stroke-width="1.8" />
+      <path d="M4.5 12v6c0 1.6 3.4 3 7.5 3s7.5-1.4 7.5-3v-6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    </symbol>
+    <symbol id="ic-cloud" viewBox="0 0 24 24">
+      <path d="M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.5 4.2 4.2 0 0 0 7 18Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="ic-spark" viewBox="0 0 24 24">
+      <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="ic-gem" viewBox="0 0 24 24">
+      <polygon points="6,4 18,4 22,10 12,20 2,10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+      <line x1="2" y1="10" x2="22" y2="10" stroke="currentColor" stroke-width="1.4" />
+    </symbol>
+    <symbol id="ic-cpu" viewBox="0 0 24 24">
+      <rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+      <rect x="9.5" y="9.5" width="5" height="5" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+    </symbol>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect x="2" y="2" width="1116" height="446" rx="18" fill="url(#bgGrad)" stroke="#262b38" stroke-width="1.5" />
+
+  <!-- Top Header Strip -->
+  <g id="header">
+    <g color="#fb7185">
+      <use href="#ic-mask" x="26" y="13" width="24" height="24" />
+    </g>
+    <text x="58" y="30" fill="#f8fafc" font-size="14" font-weight="700" letter-spacing="0.9" class="sans">COSPLAY v5.0 — LOCAL AI API PROXY ARCHITECTURE</text>
+
+    <g class="mono" font-size="11">
+      <rect x="742" y="13" width="122" height="24" rx="6" fill="#151923" stroke="#2a3142" stroke-width="1" />
+      <text x="803" y="29" text-anchor="middle" fill="#fbbf24">127.0.0.1:8082</text>
+
+      <rect x="872" y="13" width="108" height="24" rx="6" fill="#151923" stroke="#2a3142" stroke-width="1" />
+      <text x="926" y="29" text-anchor="middle" fill="#93c5fd">CGO_ENABLED=0</text>
+
+      <rect x="988" y="13" width="106" height="24" rx="6" fill="#151923" stroke="#2a3142" stroke-width="1" />
+      <text x="1041" y="29" text-anchor="middle" fill="#34d399">Go 0-Deps</text>
+    </g>
+    <rect x="24" y="47" width="1072" height="1.5" fill="url(#hdrLine)" opacity="0.6" />
+  </g>
+
+  <!-- COLUMN 1: EXTERNAL CLIENTS -->
+  <g id="col-clients">
+    <text x="28" y="72" fill="#60a5fa" font-size="11.5" font-weight="700" letter-spacing="0.9" class="sans">EXTERNAL CLIENTS</text>
+
+    <!-- Client 1 -->
+    <rect x="28" y="84" width="276" height="68" rx="11" fill="#131722" stroke="#26334a" stroke-width="1.3" />
+    <rect x="40" y="100" width="36" height="36" rx="9" fill="#17243b" stroke="#2d4770" stroke-width="1" />
+    <g color="#60a5fa"><use href="#ic-code" x="48" y="108" width="20" height="20" /></g>
+    <text x="88" y="110" fill="#f1f5f9" font-size="13.5" font-weight="600" class="sans">OpenAI SDK &amp; Agents</text>
+    <text x="88" y="128" fill="#94a3b8" font-size="11" class="mono">/v1/chat/completions</text>
+    <text x="88" y="142" fill="#94a3b8" font-size="11" class="mono">/v1/responses</text>
+
+    <!-- Client 2 -->
+    <rect x="28" y="164" width="276" height="68" rx="11" fill="#131722" stroke="#26334a" stroke-width="1.3" />
+    <rect x="40" y="180" width="36" height="36" rx="9" fill="#17243b" stroke="#2d4770" stroke-width="1" />
+    <g color="#60a5fa"><use href="#ic-terminal" x="48" y="188" width="20" height="20" /></g>
+    <text x="88" y="190" fill="#f1f5f9" font-size="13.5" font-weight="600" class="sans">Anthropic &amp; Claude Code</text>
+    <text x="88" y="208" fill="#94a3b8" font-size="11" class="mono">/v1/messages</text>
+    <text x="88" y="222" fill="#94a3b8" font-size="11" class="mono">/v1/messages/count_tokens</text>
+
+    <!-- Client 3 -->
+    <rect x="28" y="244" width="276" height="64" rx="11" fill="#131722" stroke="#26334a" stroke-width="1.3" />
+    <rect x="40" y="258" width="36" height="36" rx="9" fill="#17243b" stroke="#2d4770" stroke-width="1" />
+    <g color="#60a5fa"><use href="#ic-ide" x="48" y="266" width="20" height="20" /></g>
+    <text x="88" y="270" fill="#f1f5f9" font-size="13.5" font-weight="600" class="sans">IDEs &amp; Discovery</text>
+    <text x="88" y="289" fill="#94a3b8" font-size="11" class="mono">Cursor · Cline · Aider · Codex</text>
+    <text x="88" y="302" fill="#7dd3fc" font-size="10.5" class="mono">GET /v1/models</text>
+
+    <!-- Client 4 -->
+    <rect x="28" y="320" width="276" height="64" rx="11" fill="#131722" stroke="#26334a" stroke-width="1.3" />
+    <rect x="40" y="334" width="36" height="36" rx="9" fill="#17243b" stroke="#2d4770" stroke-width="1" />
+    <g color="#60a5fa"><use href="#ic-globe" x="48" y="342" width="20" height="20" /></g>
+    <text x="88" y="346" fill="#f1f5f9" font-size="13.5" font-weight="600" class="sans">Browser &amp; Probes</text>
+    <text x="88" y="365" fill="#94a3b8" font-size="11" class="mono">Web UI (/) · /favicon.ico</text>
+    <text x="88" y="378" fill="#34d399" font-size="10.5" class="mono">GET /health (200 OK)</text>
+  </g>
+
+  <!-- Routing Connectors: Col 1 -> Col 2 -->
+  <g id="wires-left" fill="none" stroke="#60a5fa" stroke-width="1.7" opacity="0.85">
+    <path d="M 306 118 C 340 118, 344 126, 376 126" marker-end="url(#arrowBlue)" />
+    <path d="M 306 198 C 340 198, 344 196, 376 196" marker-end="url(#arrowBlue)" />
+    <path d="M 306 276 C 344 276, 344 205, 376 205" marker-end="url(#arrowBlue)" />
+    <path d="M 306 352 C 344 352, 344 338, 376 338" marker-end="url(#arrowBlue)" />
+  </g>
+  <rect x="312" y="148" width="58" height="20" rx="5" fill="#0e131e" stroke="#2a3952" stroke-width="1" />
+  <text x="341" y="162" text-anchor="middle" fill="#93c5fd" font-size="9.5" class="mono">HTTP/SSE</text>
+
+  <!-- COLUMN 2: COSPLAY GATEWAY CORE -->
+  <g id="col-gateway">
+    <text x="380" y="72" fill="#fb7185" font-size="11.5" font-weight="700" letter-spacing="0.9" class="sans">COSPLAY GATEWAY CORE (127.0.0.1:8082)</text>
+
+    <rect x="380" y="84" width="364" height="300" rx="14" fill="#141621" stroke="#e11d48" stroke-opacity="0.62" stroke-width="1.5" />
+
+    <!-- Stage 1 -->
+    <rect x="394" y="96" width="336" height="58" rx="9" fill="#1b1f2d" stroke="#2f374d" stroke-width="1.1" />
+    <rect x="404" y="107" width="34" height="34" rx="8" fill="#281622" stroke="#5b233a" stroke-width="1" />
+    <g color="#fb7185"><use href="#ic-shield" x="411" y="114" width="20" height="20" /></g>
+    <text x="448" y="119" fill="#f8fafc" font-size="12.5" font-weight="600" class="sans">1. Fail-Closed Auth &amp; Rate Limiter</text>
+    <text x="448" y="137" fill="#94a3b8" font-size="10.5" class="mono">Bearer / x-api-key · Per-provider RPM window</text>
+    <g color="#fbbf24"><use href="#ic-gauge" x="702" y="115" width="18" height="18" /></g>
+
+    <!-- Down connector 1->2 -->
+    <line x1="562" y1="154" x2="562" y2="164" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#arrowAmber)" />
+
+    <!-- Stage 2 -->
+    <rect x="394" y="168" width="336" height="62" rx="9" fill="#1b1f2d" stroke="#2f374d" stroke-width="1.1" />
+    <rect x="404" y="181" width="34" height="34" rx="8" fill="#282115" stroke="#5c461f" stroke-width="1" />
+    <g color="#fbbf24"><use href="#ic-route" x="411" y="188" width="20" height="20" /></g>
+    <text x="448" y="189" fill="#f8fafc" font-size="12.5" font-weight="600" class="sans">2. Slot Router &amp; Thinking Arbitration</text>
+    <text x="448" y="205" fill="#94a3b8" font-size="9.8" class="mono">cosplay-{default,coding,fast,reasoning}</text>
+    <text x="448" y="219" fill="#fbbf24" font-size="10.2" class="mono">provider:model · effort caps · fallback_1..3</text>
+    <g color="#fbbf24"><use href="#ic-brain" x="704" y="188" width="18" height="18" /></g>
+
+    <!-- Down connector 2->3 -->
+    <line x1="562" y1="230" x2="562" y2="240" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#arrowAmber)" />
+
+    <!-- Stage 3 -->
+    <rect x="394" y="244" width="336" height="58" rx="9" fill="#1b1f2d" stroke="#2f374d" stroke-width="1.1" />
+    <rect x="404" y="255" width="34" height="34" rx="8" fill="#281622" stroke="#5b233a" stroke-width="1" />
+    <g color="#fb7185"><use href="#ic-exchange" x="411" y="262" width="20" height="20" /></g>
+    <text x="448" y="267" fill="#f8fafc" font-size="12.5" font-weight="600" class="sans">3. Protocol Translator &amp; Failover</text>
+    <text x="448" y="285" fill="#94a3b8" font-size="10.5" class="mono">Bidirectional OpenAI ↔ Anthropic · SSE Loop</text>
+    <g color="#34d399"><use href="#ic-failover" x="702" y="263" width="18" height="18" /></g>
+
+    <!-- Stage 4: Control Plane + Atomic JSON State -->
+    <rect x="394" y="312" width="164" height="60" rx="9" fill="#11161f" stroke="#293245" stroke-width="1.1" />
+    <g color="#93c5fd"><use href="#ic-sliders" x="404" y="321" width="18" height="18" /></g>
+    <text x="428" y="334" fill="#e2e8f0" font-size="11.5" font-weight="600" class="sans">Embedded Web UI</text>
+    <text x="404" y="351" fill="#94a3b8" font-size="10" class="mono">//go:embed assets</text>
+    <text x="404" y="364" fill="#94a3b8" font-size="10" class="mono">Loopback + CSRF /api/*</text>
+
+    <rect x="566" y="312" width="164" height="60" rx="9" fill="#11161f" stroke="#243a34" stroke-width="1.1" />
+    <g color="#34d399"><use href="#ic-db" x="576" y="321" width="18" height="18" /></g>
+    <text x="600" y="334" fill="#e2e8f0" font-size="11.5" font-weight="600" class="sans">~/.cosplay/*.json</text>
+    <text x="576" y="351" fill="#34d399" font-size="10" class="mono">Atomic write + fsync</text>
+    <text x="576" y="364" fill="#94a3b8" font-size="10" class="mono">runtime/routing/thinking</text>
+  </g>
+
+  <!-- Routing Connectors: Col 2 -> Col 3 -->
+  <g id="wires-right" fill="none" stroke="#fb7185" stroke-width="1.7" opacity="0.88">
+    <path d="M 746 196 C 780 196, 784 118, 814 118" marker-end="url(#arrowRose)" />
+    <path d="M 746 258 C 780 258, 784 196, 814 196" marker-end="url(#arrowRose)" />
+    <path d="M 746 272 C 780 272, 784 276, 814 276" marker-end="url(#arrowRose)" />
+    <path d="M 746 286 C 780 286, 784 352, 814 352" marker-end="url(#arrowRose)" />
+  </g>
+  <rect x="748" y="138" width="64" height="20" rx="5" fill="#1b1118" stroke="#4d2032" stroke-width="1" />
+  <text x="780" y="152" text-anchor="middle" fill="#fda4af" font-size="9.5" class="mono">HTTP/2</text>
+
+  <!-- COLUMN 3: UPSTREAM PROVIDERS -->
+  <g id="col-upstream">
+    <text x="818" y="72" fill="#34d399" font-size="11.5" font-weight="700" letter-spacing="0.9" class="sans">UPSTREAM PROVIDERS (POOLED)</text>
+
+    <!-- Provider 1 -->
+    <rect x="818" y="84" width="274" height="68" rx="11" fill="#111919" stroke="#224238" stroke-width="1.3" />
+    <rect x="830" y="100" width="36" height="36" rx="9" fill="#152b25" stroke="#28584b" stroke-width="1" />
+    <g color="#34d399"><use href="#ic-cloud" x="838" y="108" width="20" height="20" /></g>
+    <text x="878" y="110" fill="#f1f5f9" font-size="13.5" font-weight="600" class="sans">OpenAI-Compatible</text>
+    <text x="878" y="128" fill="#94a3b8" font-size="11" class="mono">OpenAI · OpenRouter · NIM</text>
+    <text x="878" y="142" fill="#94a3b8" font-size="11" class="mono">Groq · DeepSeek · Custom</text>
+
+    <!-- Provider 2 -->
+    <rect x="818" y="164" width="274" height="68" rx="11" fill="#111919" stroke="#224238" stroke-width="1.3" />
+    <rect x="830" y="180" width="36" height="36" rx="9" fill="#152b25" stroke="#28584b" stroke-width="1" />
+    <g color="#34d399"><use href="#ic-spark" x="838" y="188" width="20" height="20" /></g>
+    <text x="878" y="190" fill="#f1f5f9" font-size="13.5" font-weight="600" class="sans">Anthropic Native</text>
+    <text x="878" y="208" fill="#94a3b8" font-size="11" class="mono">POST /v1/messages</text>
+    <text x="878" y="222" fill="#34d399" font-size="10.5" class="mono">Thinking · Tool Use · Images</text>
+
+    <!-- Provider 3 -->
+    <rect x="818" y="244" width="274" height="64" rx="11" fill="#111919" stroke="#224238" stroke-width="1.3" />
+    <rect x="830" y="258" width="36" height="36" rx="9" fill="#152b25" stroke="#28584b" stroke-width="1" />
+    <g color="#34d399"><use href="#ic-gem" x="838" y="266" width="20" height="20" /></g>
+    <text x="878" y="270" fill="#f1f5f9" font-size="13.5" font-weight="600" class="sans">Google Gemini</text>
+    <text x="878" y="289" fill="#94a3b8" font-size="11" class="mono">Normalized OpenAI-Compat URL</text>
+    <text x="878" y="302" fill="#94a3b8" font-size="10.5" class="mono">/v1beta/openai</text>
+
+    <!-- Provider 4 -->
+    <rect x="818" y="320" width="274" height="64" rx="11" fill="#111919" stroke="#224238" stroke-width="1.3" />
+    <rect x="830" y="334" width="36" height="36" rx="9" fill="#152b25" stroke="#28584b" stroke-width="1" />
+    <g color="#34d399"><use href="#ic-cpu" x="838" y="342" width="20" height="20" /></g>
+    <text x="878" y="346" fill="#f1f5f9" font-size="13.5" font-weight="600" class="sans">Local Model Runtimes</text>
+    <text x="878" y="365" fill="#94a3b8" font-size="11" class="mono">Ollama (/api/tags + /v1)</text>
+    <text x="878" y="378" fill="#94a3b8" font-size="10.5" class="mono">LM Studio · vLLM · llama.cpp</text>
+  </g>
+
+  <!-- Bottom Legend Bar -->
+  <g id="legend" class="sans" font-size="11.5" fill="#94a3b8">
+    <rect x="28" y="398" width="1064" height="34" rx="9" fill="#0f121a" stroke="#222736" stroke-width="1" />
+    <circle cx="48" cy="415" r="4.5" fill="#60a5fa" />
+    <text x="60" y="419">Local Client Ingress</text>
+
+    <circle cx="204" cy="415" r="4.5" fill="#fb7185" />
+    <text x="216" y="419">Auth, Translation &amp; Failover</text>
+
+    <circle cx="412" cy="415" r="4.5" fill="#fbbf24" />
+    <text x="424" y="419">Slot Routing &amp; Effort Caps</text>
+
+    <circle cx="606" cy="415" r="4.5" fill="#34d399" />
+    <text x="618" y="419">Upstream Pool &amp; Atomic Disk Config</text>
+
+    <text x="1076" y="419" text-anchor="end" fill="#64748b" class="mono">Zero telemetry · Loopback locked</text>
+  </g>
+</svg>
