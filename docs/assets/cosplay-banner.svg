@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 220" width="820" height="220" role="img" aria-label="Cosplay Local AI API Proxy Gateway">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b0d13" />
+      <stop offset="55%" stop-color="#11141d" />
+      <stop offset="100%" stop-color="#191118" />
+    </linearGradient>
+    <radialGradient id="emblemHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e11d48" stop-opacity="0.50" />
+      <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#0b0d13" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#e11d48" />
+      <stop offset="50%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#fb7185" />
+    </linearGradient>
+    <linearGradient id="maskIvory" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc" />
+      <stop offset="100%" stop-color="#cbd5e1" />
+    </linearGradient>
+    <linearGradient id="lotusGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fb7185" />
+      <stop offset="100%" stop-color="#be123c" />
+    </linearGradient>
+    <clipPath id="cardClip">
+      <rect x="2" y="2" width="816" height="216" rx="20" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <rect x="2" y="2" width="816" height="216" rx="20" fill="url(#cardBg)" />
+    <circle cx="114" cy="110" r="112" fill="url(#emblemHalo)" opacity="0.72" />
+
+    <g id="circuit-bg" opacity="0.45" fill="none" stroke-width="1.3">
+      <path d="M 700 56 H 736 L 754 74 H 804" stroke="#2c3346" />
+      <path d="M 696 110 H 804" stroke="#312432" />
+      <path d="M 702 164 H 738 L 756 146 H 804" stroke="#2c3346" />
+      <circle cx="736" cy="56" r="3" fill="#e11d48" />
+      <circle cx="764" cy="110" r="3.5" fill="#fbbf24" />
+      <circle cx="738" cy="164" r="3" fill="#34d399" />
+    </g>
+
+    <rect x="2" y="2" width="816" height="2.5" fill="url(#accentGrad)" opacity="0.65" />
+  </g>
+  <rect x="2" y="2" width="816" height="216" rx="20" fill="none" stroke="#262b38" stroke-width="1.5" />
+
+  <g id="vector-emblem">
+    <rect x="34" y="30" width="160" height="160" rx="26" fill="#0f1119" stroke="url(#accentGrad)" stroke-opacity="0.72" stroke-width="1.6" />
+    <circle cx="114" cy="110" r="64" fill="#170f17" stroke="#e11d48" stroke-opacity="0.28" stroke-width="1.2" />
+
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 55 50 L 166 161" stroke="#cbd5e1" stroke-width="2.6" />
+      <path d="M 173 50 L 62 161" stroke="#cbd5e1" stroke-width="2.6" />
+      <line x1="65" y1="68" x2="73" y2="60" stroke="#fbbf24" stroke-width="2.6" />
+      <line x1="163" y1="68" x2="155" y2="60" stroke="#fbbf24" stroke-width="2.6" />
+      <path d="M 52 47 L 64 59" stroke="#e11d48" stroke-width="4" />
+      <path d="M 176 47 L 164 59" stroke="#e11d48" stroke-width="4" />
+    </g>
+
+    <g fill="none" stroke-linecap="round">
+      <path d="M 76 58 Q 114 49 152 58" stroke="#f43f5e" stroke-width="4" />
+      <path d="M 84 68 H 144" stroke="#e11d48" stroke-width="2.4" />
+      <path d="M 92 56 V 92 M 136 56 V 92" stroke="#9f1239" stroke-width="3" />
+    </g>
+
+    <g>
+      <path d="M 80 86 Q 82 68 114 66 Q 146 68 148 86 L 144 118 Q 134 142 114 148 Q 94 142 84 118 Z"
+            fill="url(#maskIvory)" stroke="#1e293b" stroke-width="1.5" />
+      <path d="M 114 70 L 120 79 L 114 85 L 108 79 Z" fill="#f59e0b" stroke="#78350f" stroke-width="0.8" />
+      <path d="M 88 110 Q 94 122 92 132" fill="none" stroke="#e11d48" stroke-width="2.6" stroke-linecap="round" />
+      <path d="M 140 110 Q 134 122 136 132" fill="none" stroke="#e11d48" stroke-width="2.6" stroke-linecap="round" />
+      <path d="M 88 92 Q 100 90 109 98" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round" />
+      <path d="M 140 92 Q 128 90 119 98" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round" />
+      <path d="M 90 100 Q 99 97 107 103 Q 99 107 90 100 Z" fill="#0f172a" />
+      <path d="M 138 100 Q 129 97 121 103 Q 129 107 138 100 Z" fill="#0f172a" />
+      <ellipse cx="99" cy="101.5" rx="3.4" ry="1.6" fill="#fbbf24" />
+      <ellipse cx="129" cy="101.5" rx="3.4" ry="1.6" fill="#fbbf24" />
+      <path d="M 111 114 L 114 109 L 117 114" fill="none" stroke="#334155" stroke-width="1.5" stroke-linecap="round" />
+      <path d="M 103 128 Q 114 134 125 128" fill="none" stroke="#e11d48" stroke-width="2.2" stroke-linecap="round" />
+    </g>
+
+    <g stroke="#fbbf24" stroke-opacity="0.7" stroke-width="1">
+      <path d="M 114 176 Q 98 158 114 138 Q 130 158 114 176 Z" fill="url(#lotusGrad)" />
+      <path d="M 105 173 Q 82 162 84 142 Q 102 150 105 173 Z" fill="#e11d48" />
+      <path d="M 123 173 Q 146 162 144 142 Q 126 150 123 173 Z" fill="#e11d48" />
+      <path d="M 95 170 Q 68 166 64 148 Q 84 152 95 170 Z" fill="#9f1239" />
+      <path d="M 133 170 Q 160 166 164 148 Q 144 152 133 170 Z" fill="#9f1239" />
+    </g>
+  </g>
+
+  <g id="banner-copy">
+    <rect x="224" y="34" width="250" height="28" rx="14" fill="#171b24" stroke="#2c3342" stroke-width="1" />
+    <circle cx="241" cy="48" r="4" fill="#10b981" />
+    <path d="M 254 41 L 260 43.5 V 48 C 260 51.5 257.2 54 254 55 C 250.8 54 248 51.5 248 48 V 43.5 Z"
+          fill="none" stroke="#fb7185" stroke-width="1.3" stroke-linejoin="round" />
+    <text x="268" y="52" fill="#cbd5e1" font-size="11" font-weight="600" letter-spacing="1.05" class="sans">LOCAL AI API PROXY GATEWAY</text>
+
+    <text x="222" y="113" fill="#f8fafc" font-size="48" font-weight="700" letter-spacing="-1.2" class="sans">Cosplay</text>
+    <rect x="412" y="83" width="62" height="27" rx="8" fill="#23141b" stroke="#e11d48" stroke-opacity="0.7" stroke-width="1.1" />
+    <text x="443" y="101" text-anchor="middle" fill="#fda4af" font-size="13" font-weight="600" class="mono">v5.0</text>
+
+    <text x="224" y="145" fill="#94a3b8" font-size="15" font-weight="400" class="sans">Single static Go binary · OpenAI &amp; Anthropic protocols · Auto-failover</text>
+
+    <g class="mono" font-size="11.5" font-weight="500">
+      <rect x="224" y="164" width="102" height="26" rx="7" fill="#151922" stroke="#2a3140" stroke-width="1" />
+      <path d="M 239 170 L 234 177.5 H 238.5 L 237 184 L 243 176 H 238.5 Z" fill="none" stroke="#fbbf24" stroke-width="1.3" stroke-linejoin="round" />
+      <text x="250" y="181" fill="#e2e8f0">Go 0-Deps</text>
+
+      <rect x="336" y="164" width="196" height="26" rx="7" fill="#151922" stroke="#2a3140" stroke-width="1" />
+      <g fill="none" stroke="#60a5fa" stroke-width="1.2" stroke-linejoin="round">
+        <polygon points="352,171 359,174.5 352,178 345,174.5" />
+        <polyline points="345,178.5 352,182 359,178.5" />
+      </g>
+      <text x="366" y="181" fill="#e2e8f0">Windows · Linux · macOS</text>
+
+      <rect x="542" y="164" width="144" height="26" rx="7" fill="#151922" stroke="#2a3140" stroke-width="1" />
+      <g fill="none" stroke="#34d399" stroke-width="1.2" stroke-linecap="round">
+        <rect x="553" y="176" width="9" height="7" rx="1.5" />
+        <path d="M 555 176 V 173.5 A 2.5 2.5 0 0 1 560 173.5 V 176" />
+      </g>
+      <text x="570" y="181" fill="#fbbf24">127.0.0.1:8082</text>
+    </g>
+  </g>
+</svg>
