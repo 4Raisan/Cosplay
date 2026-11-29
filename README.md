@@ -7,6 +7,7 @@
 
 <br />
 
+
 Fast, zero-dependency, self-contained **local AI API Proxy Gateway & Admin UI** for Windows, Linux, and macOS.  
 Point any OpenAI- or Anthropic-compatible SDK, IDE, or coding agent at `http://127.0.0.1:8082` and route seamlessly across cloud and local models with automatic failover.
 
