@@ -148,6 +148,10 @@ func (h *Handler) UpdateProvider(w http.ResponseWriter, r *http.Request, provide
 		writeJSONErr(w, http.StatusBadRequest, "Invalid JSON: "+err.Error())
 		return
 	}
+	if patch.Name != nil && strings.TrimSpace(*patch.Name) == "" {
+		writeJSONErr(w, http.StatusBadRequest, "Provider name is required.")
+		return
+	}
 	if patch.BaseURL != nil {
 		existing, ok := h.Cfg.Providers.Get(providerID)
 		if !ok {

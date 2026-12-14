@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -132,5 +133,36 @@ func TestProviderSummaryIncludesCustomHeaders(t *testing.T) {
 	got, _ := mgr.Providers.Get(added.ID)
 	if got.CustomHeaders["X-Title"] != "keep-me" {
 		t.Fatalf("omitted patch wiped headers: %+v", got.CustomHeaders)
+	}
+}
+
+func TestSetModelStatusIgnoresDeletedProvider(t *testing.T) {
+	dir := t.TempDir()
+	ps := NewProviderStore(dir)
+	added, err := ps.Add(ProviderRecord{
+		Name:    "Gone",
+		ApiType: ApiLocal,
+		BaseURL: "http://127.0.0.1:9",
+		Enabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ps.SetModels(added.ID, []ModelRecord{{ModelID: "m", Status: ModelUnchecked}}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := ps.Delete(added.ID); err != nil || !ok {
+		t.Fatalf("delete: ok=%v err=%v", ok, err)
+	}
+	msg := "late"
+	if err := ps.SetModelStatus(added.ID, "m", ModelFailed, &msg, true); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(ps.path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), added.ID) {
+		t.Fatalf("deleted provider was written back: %s", raw)
 	}
 }

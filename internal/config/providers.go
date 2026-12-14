@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -248,7 +249,11 @@ func (ps *ProviderStore) Update(id string, patch ProviderPatch) (ProviderRecord,
 		return ProviderRecord{}, false, nil
 	}
 	if patch.Name != nil {
-		rec.Name = strings.TrimSpace(*patch.Name)
+		name := strings.TrimSpace(*patch.Name)
+		if name == "" {
+			return rec, true, fmt.Errorf("provider name is required")
+		}
+		rec.Name = name
 	}
 	if patch.ApiType != nil && ValidApiType(*patch.ApiType) {
 		rec.ApiType = *patch.ApiType
@@ -424,6 +429,9 @@ func (ps *ProviderStore) SetModelStatus(providerID, modelID string, status Model
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 
+	if _, ok := ps.providers[providerID]; !ok {
+		return nil
+	}
 	list := ps.models[providerID]
 	now := nowISO()
 	for i := range list {

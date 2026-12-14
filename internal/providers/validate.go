@@ -191,6 +191,30 @@ func CheckModelWorking(ctx context.Context, apiType config.ApiType, baseURL, mod
 	if err != nil {
 		return ValidationResult{Success: false, Message: "Connection failed", Details: err.Error()}
 	}
+
+	// Some models reject max_tokens and require max_completion_tokens. Retry once
+	// so a working check does not mark those models as failed.
+	if resp.StatusCode == http.StatusBadRequest {
+		snippet := readSafeErrSnippet(resp.Body)
+		resp.Body.Close()
+		low := strings.ToLower(snippet)
+		if strings.Contains(low, "max_tokens") && strings.Contains(low, "max_completion_tokens") {
+			payload["max_completion_tokens"] = payload["max_tokens"]
+			delete(payload, "max_tokens")
+			raw, _ = json.Marshal(payload)
+			retry, rerr := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(raw))
+			if rerr != nil {
+				return ValidationResult{Success: false, Message: "Request error", Details: rerr.Error()}
+			}
+			ApplyAuthHeaders(retry, apiType, apiKey, customHeaders)
+			resp, err = client.Do(retry)
+			if err != nil {
+				return ValidationResult{Success: false, Message: "Connection failed", Details: err.Error()}
+			}
+		} else {
+			return ValidationResult{Success: false, Message: "HTTP 400", Details: snippet}
+		}
+	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -295,10 +319,16 @@ func (ct *CheckTracker) Start(cfg *config.Manager, provider config.ProviderRecor
 			go func() {
 				defer wg.Done()
 				for m := range jobs {
+					if _, ok := cfg.Providers.Get(provider.ID); !ok {
+						continue
+					}
 					_ = cfg.Providers.SetModelStatus(provider.ID, m.ModelID, config.ModelChecking, nil, false)
 					ctx, cancel := context.WithTimeout(context.Background(), 22*time.Second)
 					res := CheckModelWorking(ctx, provider.ApiType, provider.BaseURL, m.ModelID, provider.APIKey, provider.CustomHeaders)
 					cancel()
+					if _, ok := cfg.Providers.Get(provider.ID); !ok {
+						continue
+					}
 
 					if res.Success {
 						_ = cfg.Providers.SetModelStatus(provider.ID, m.ModelID, config.ModelWorking, nil, false)
