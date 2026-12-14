@@ -1,8 +1,8 @@
-0def3ab352a76cefb210c979b12cc3f1540806dd2ecce686a846de7e7fce94b4  portable/cosplay-portable-v5.0.0-linux-amd64
-12ee61917f3fac204daa00a4efd75b6efd05db003f6b52b663f1467a05111d39  portable/cosplay-portable-v5.0.0-linux-arm64
-729db160fd4e8d6d30311ef03be5564c6f44179ce7f65f0a3a78588ce2b2f435  portable/cosplay-portable-v5.0.0-macos-amd64
-404a6fbcc7b82ad0a95be7b72db08866e2f55d0ba1f48a9a3384a86d4ef11e7c  portable/cosplay-portable-v5.0.0-macos-arm64
-9fe9c6ebfa009bc789c3913bff23c64f8ff9661e92582dbd619183e775c5a440  portable/Cosplay-Portable-v5.0.0-windows-amd64.exe
-5f681b24c1a2a1a35c08810a5a6b86d34ea33cfeeef8391dd3a2543e253a4d4d  setup/cosplay-setup-v5.0.0-linux.sh
-fa4edd8e50dc000c3b148e1839f130653c82aff790650a43f843c3c8862efc27  setup/cosplay-setup-v5.0.0-macos.sh
-ee2de84a7ed18e21e2fbd9f6c32a1af82f103a37b043f6cb59b9cd3fad92ec77  setup/Cosplay-Setup-v5.0.0-windows-amd64.exe
+71408dc772ae22599e78f8960e8eb8091c37bbb466b924095b47cb75b1727680  portable/cosplay-portable-v5.0.0-linux-amd64
+a852d760fd8d0016d462588edb1aaa38aa81078ae2c4d93e895cd3f8c814cedf  portable/cosplay-portable-v5.0.0-linux-arm64
+26050222fbd50baab5022aea17ee28c8acd38db0f141a3bcc638a086296cff95  portable/cosplay-portable-v5.0.0-macos-amd64
+4d45a9b2679e931333fb5fa556af425d5ca0b805fdc0d978ed11da108b5ee12e  portable/cosplay-portable-v5.0.0-macos-arm64
+f2474f85a329b3ea1c0cd050cbbd05df6fbef8af5a82b2362c0a64218e98ff03  portable/Cosplay-Portable-v5.0.0-windows-amd64.exe
+d11f7e4ebba5fdc473f104242e09de33fc617ca7302fc6cb34ec7bd3e5c59845  setup/cosplay-setup-v5.0.0-linux.sh
+7b058cfef716d4412f9d23caaaf76e3b985d5e486e27164addf61329d0e26938  setup/cosplay-setup-v5.0.0-macos.sh
+e5383cedeaca617c95fc0788daeb69bbd6c98df0c8e37cda3c06d14808b5fc0f  setup/Cosplay-Setup-v5.0.0-windows-amd64.exe
