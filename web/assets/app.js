@@ -147,17 +147,21 @@
       sec.hidden = sec.id !== viewId;
     });
 
-    if (viewId === 'view-connect') {
-      loadActivity();
-      renderConnectSnippets();
-    } else if (viewId === 'view-providers') {
-      loadProviders();
-    } else if (viewId === 'view-routing') {
-      loadRoutingView();
-    } else if (viewId === 'view-thinking') {
-      loadThinkingView();
-    } else if (viewId === 'view-settings') {
-      loadSettingsView();
+    const loaders = {
+      'view-connect': () => {
+        loadActivity();
+        renderConnectSnippets();
+      },
+      'view-providers': () => loadProviders(),
+      'view-routing': () => loadRoutingView(),
+      'view-thinking': () => loadThinkingView(),
+      'view-settings': () => loadSettingsView(),
+    };
+    const load = loaders[viewId];
+    if (load) {
+      Promise.resolve(load()).catch((err) => {
+        showToast(err.message || 'Could not load this page.', 'error');
+      });
     }
   }
 
@@ -571,19 +575,39 @@
     await refreshModelsModal();
   }
 
+  function stopModelsPoll() {
+    clearTimeout(state.checkPollTimer);
+    state.checkPollTimer = null;
+    state.activeModalProviderId = null;
+    state.modelsChecking = false;
+  }
+
   async function refreshModelsModal() {
     const pid = state.activeModalProviderId;
-    if (!pid) return;
-    const res = await api('GET', `/api/providers/${encodeURIComponent(pid)}/models`);
-    state.modelsByProvider[pid] = res.models || [];
-    state.modelsChecking = !!res.checking;
-    renderModelsModalList(res.models || [], state.modelsChecking);
+    if (!pid || $('modelsModal').hidden) return;
+    try {
+      const res = await api('GET', `/api/providers/${encodeURIComponent(pid)}/models`);
+      if (state.activeModalProviderId !== pid || $('modelsModal').hidden) return;
+      state.modelsByProvider[pid] = res.models || [];
+      state.modelsChecking = !!res.checking;
+      renderModelsModalList(res.models || [], state.modelsChecking);
 
-    clearTimeout(state.checkPollTimer);
-    if (res.checking) {
-      state.checkPollTimer = setTimeout(refreshModelsModal, 1500);
-    } else {
-      loadProviders();
+      clearTimeout(state.checkPollTimer);
+      if (res.checking) {
+        state.checkPollTimer = setTimeout(refreshModelsModal, 1500);
+      } else {
+        loadProviders().catch(() => {});
+      }
+    } catch (err) {
+      if (state.activeModalProviderId !== pid) return;
+      clearTimeout(state.checkPollTimer);
+      state.modelsChecking = false;
+      const btn = $('btnModalCheckAll');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Check All Working';
+      }
+      showToast(err.message || 'Could not refresh models.', 'error');
     }
   }
 
@@ -1008,7 +1032,9 @@
 
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        $(btn.dataset.closeModal).hidden = true;
+        const id = btn.dataset.closeModal;
+        $(id).hidden = true;
+        if (id === 'modelsModal') stopModelsPoll();
       });
     });
 
