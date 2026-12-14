@@ -51,23 +51,6 @@ func (rt RouteTarget) Ref() string {
 	return rt.ProviderID + ":" + rt.Model
 }
 
-func ResolveSlot(gatewayModel string) string {
-	g := strings.TrimSpace(gatewayModel)
-	if g == "" {
-		return "default"
-	}
-	if slot, ok := GatewaySlotAliases[g]; ok {
-		return slot
-	}
-	low := strings.ToLower(g)
-	for _, a := range anthropicAliases {
-		if strings.HasPrefix(low, a.Prefix) {
-			return a.Slot
-		}
-	}
-	return "default"
-}
-
 func ResolveRoute(gatewayModel string, cfg *config.Manager) (RouteTarget, *ProxyError) {
 	routing := cfg.Routing.Get()
 	g := strings.TrimSpace(gatewayModel)
