@@ -15,7 +15,9 @@ usage() {
 Usage: cosplay-setup [options]
   --bin-dir <dir>   Install binary into <dir> (default: ~/.local/bin)
   --no-start        Do not start the background gateway after install
+  --no-launch       Same as --no-start
   --no-profile      Do not modify shell profile PATH files
+  --yes             Accepted for non-interactive installs (the installer does not prompt)
   -h, --help        Show this help message
 EOF
 }
@@ -27,8 +29,11 @@ while [[ $# -gt 0 ]]; do
       BIN_DIR="$2"
       shift 2
       ;;
-    --no-start)
+    --no-start|--no-launch)
       NO_START=1
+      shift
+      ;;
+    --yes)
       shift
       ;;
     --no-profile)
