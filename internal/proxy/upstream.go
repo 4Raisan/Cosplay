@@ -18,10 +18,11 @@ import (
 type UpstreamClient struct {
 	cfg          *config.Manager
 	noStreamOpts sync.Map // providerID -> bool
+	responses    *responseMemory
 }
 
 func NewUpstreamClient(cfg *config.Manager) *UpstreamClient {
-	return &UpstreamClient{cfg: cfg}
+	return &UpstreamClient{cfg: cfg, responses: newResponseMemory(128)}
 }
 
 func (uc *UpstreamClient) SendOpenAIChat(ctx context.Context, target RouteTarget, payload map[string]any, stream bool) (*http.Response, *ProxyError) {

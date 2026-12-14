@@ -110,7 +110,7 @@ curl http://127.0.0.1:8082/health
 ## Key Capabilities & Security
 
 - **Single Static Binary (~8-10 MB):** Pure Go (`CGO_ENABLED=0`) with the Web UI and favicon embedded via `//go:embed`. Sub-20 ms startup, ~10 MB RAM baseline, zero Python or Node runtime required.
-- **Multi-Protocol Endpoints:** Native streaming & non-streaming support for `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/models`, and `/health`.
+- **Multi-Protocol Endpoints:** Native streaming & non-streaming support for `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/models`, and `/health`. `/v1/responses` keeps image inputs and continues a conversation when `previous_response_id` refers to a response this process already returned.
 - **Hardened Local Control Plane:** `/api/*` endpoints restrict access to loopback addresses (unless `--allow-lan` is explicitly set), validate `Host`/`Origin` against DNS rebinding, and require `X-Cosplay-Admin: 1` (or Bearer token) on mutations.
 - **Safe Atomic Persistence:** Writes config changes via `temp + fsync + os.Rename`, automatically quarantines corrupt JSON files with `.bak` recovery, masks auth tokens on `GET /api/runtime`, and never touches external agent configs (such as `~/.claude/`).
 

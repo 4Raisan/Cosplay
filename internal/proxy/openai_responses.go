@@ -13,16 +13,17 @@ import (
 )
 
 type ResponsesRequest struct {
-	Model           string           `json:"model"`
-	Input           any              `json:"input"`
-	Instructions    string           `json:"instructions,omitempty"`
-	MaxOutputTokens *int             `json:"max_output_tokens,omitempty"`
-	Tools           []map[string]any `json:"tools,omitempty"`
-	Stream          bool             `json:"stream,omitempty"`
-	Temperature     *float64         `json:"temperature,omitempty"`
-	TopP            *float64         `json:"top_p,omitempty"`
-	OutputConfig    map[string]any   `json:"output_config,omitempty"`
-	Reasoning       map[string]any   `json:"reasoning,omitempty"`
+	Model              string           `json:"model"`
+	Input              any              `json:"input"`
+	Instructions       string           `json:"instructions,omitempty"`
+	MaxOutputTokens    *int             `json:"max_output_tokens,omitempty"`
+	Tools              []map[string]any `json:"tools,omitempty"`
+	Stream             bool             `json:"stream,omitempty"`
+	Temperature        *float64         `json:"temperature,omitempty"`
+	TopP               *float64         `json:"top_p,omitempty"`
+	OutputConfig       map[string]any   `json:"output_config,omitempty"`
+	Reasoning          map[string]any   `json:"reasoning,omitempty"`
+	PreviousResponseID string           `json:"previous_response_id,omitempty"`
 }
 
 func (r *ResponsesRequest) hasInput() bool {
@@ -51,7 +52,7 @@ func (r *ResponsesRequest) clientEffort() string {
 }
 
 func (r *ResponsesRequest) toOpenAIChatPayload(target RouteTarget, directive EffortDirective) map[string]any {
-	var messages []map[string]any
+	var messages []any
 	if strings.TrimSpace(r.Instructions) != "" {
 		messages = append(messages, map[string]any{"role": "system", "content": r.Instructions})
 	}
@@ -90,6 +91,13 @@ func (r *ResponsesRequest) toOpenAIChatPayload(target RouteTarget, directive Eff
 							},
 						},
 					})
+				case "input_image", "image_url":
+					if part := responsesImagePart(it); part != nil {
+						messages = append(messages, map[string]any{
+							"role":    "user",
+							"content": []any{part},
+						})
+					}
 				case "function_call_output":
 					callID, _ := it["call_id"].(string)
 					outputText := ""
@@ -110,10 +118,11 @@ func (r *ResponsesRequest) toOpenAIChatPayload(target RouteTarget, directive Eff
 					if role == "" {
 						role = "user"
 					}
-					txt := extractPlainText(it["content"])
-					if txt != "" {
-						messages = append(messages, map[string]any{"role": role, "content": txt})
+					content := responsesContentToChat(it["content"])
+					if responsesContentEmpty(content) {
+						break
 					}
+					messages = append(messages, map[string]any{"role": role, "content": content})
 				}
 			}
 		}
@@ -165,6 +174,173 @@ func (r *ResponsesRequest) toOpenAIChatPayload(target RouteTarget, directive Eff
 	return payload
 }
 
+// responsesContentToChat keeps text and images. Plain-text extraction drops
+// input_image parts, so a vision turn would reach the upstream with no picture.
+func responsesContentToChat(content any) any {
+	switch c := content.(type) {
+	case string:
+		return c
+	case []any:
+		var parts []any
+		for _, raw := range c {
+			p, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			typ, _ := p["type"].(string)
+			switch typ {
+			case "input_image", "image_url":
+				if part := responsesImagePart(p); part != nil {
+					parts = append(parts, part)
+				}
+			default:
+				if txt, _ := p["text"].(string); txt != "" {
+					parts = append(parts, map[string]any{"type": "text", "text": txt})
+				}
+			}
+		}
+		return parts
+	default:
+		return nil
+	}
+}
+
+func responsesContentEmpty(content any) bool {
+	switch c := content.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(c) == ""
+	case []any:
+		return len(c) == 0
+	default:
+		return false
+	}
+}
+
+func responsesImagePart(p map[string]any) map[string]any {
+	url, detail := responsesImageURL(p["image_url"])
+	if url == "" {
+		if u, _ := p["url"].(string); u != "" {
+			url = u
+		}
+	}
+	if d, _ := p["detail"].(string); d != "" {
+		detail = d
+	}
+	if strings.TrimSpace(url) == "" {
+		return nil
+	}
+	img := map[string]any{"url": url}
+	if detail != "" {
+		img["detail"] = detail
+	}
+	return map[string]any{"type": "image_url", "image_url": img}
+}
+
+func responsesImageURL(v any) (string, string) {
+	switch iu := v.(type) {
+	case string:
+		return iu, ""
+	case map[string]any:
+		url, _ := iu["url"].(string)
+		detail, _ := iu["detail"].(string)
+		return url, detail
+	default:
+		return "", ""
+	}
+}
+
+func messageMaps(v any) []map[string]any {
+	switch msgs := v.(type) {
+	case []map[string]any:
+		return msgs
+	case []any:
+		out := make([]map[string]any, 0, len(msgs))
+		for _, item := range msgs {
+			if m, ok := item.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+func loadPreviousMessages(uc *UpstreamClient, id string) ([]map[string]any, *ProxyError) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, nil
+	}
+	if uc == nil || uc.responses == nil {
+		return nil, NewNotFoundError(fmt.Sprintf("Previous response %q was not found.", id))
+	}
+	msgs, ok := uc.responses.Get(id)
+	if !ok {
+		return nil, NewNotFoundError(fmt.Sprintf("Previous response %q was not found.", id))
+	}
+	return msgs, nil
+}
+
+// prependResponseHistory puts the stored turn in front of the new input.
+// A system message on the new request replaces one stored from earlier.
+func prependResponseHistory(payload map[string]any, prior []map[string]any) {
+	fresh := messageMaps(payload["messages"])
+	var system map[string]any
+	var rest []map[string]any
+	for _, m := range fresh {
+		role, _ := m["role"].(string)
+		if (role == "system" || role == "developer") && system == nil {
+			system = m
+			continue
+		}
+		rest = append(rest, m)
+	}
+	var priorRest []map[string]any
+	for _, m := range prior {
+		role, _ := m["role"].(string)
+		if role == "system" || role == "developer" {
+			if system == nil {
+				system = m
+			}
+			continue
+		}
+		priorRest = append(priorRest, m)
+	}
+	out := make([]any, 0, 1+len(priorRest)+len(rest))
+	if system != nil {
+		out = append(out, system)
+	}
+	for _, m := range priorRest {
+		out = append(out, m)
+	}
+	for _, m := range rest {
+		out = append(out, m)
+	}
+	payload["messages"] = out
+}
+
+func assistantMessageFromChat(openAIResp map[string]any) map[string]any {
+	out := map[string]any{"role": "assistant", "content": ""}
+	choices, _ := openAIResp["choices"].([]any)
+	if len(choices) == 0 {
+		return out
+	}
+	choice, _ := choices[0].(map[string]any)
+	msg, _ := choice["message"].(map[string]any)
+	if msg == nil {
+		return out
+	}
+	if msg["content"] != nil {
+		out["content"] = msg["content"]
+	}
+	if tcs, ok := msg["tool_calls"]; ok && tcs != nil {
+		out["tool_calls"] = tcs
+	}
+	return out
+}
+
 func HandleOpenAIResponses(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -208,14 +384,29 @@ func HandleOpenAIResponses(
 		WriteOpenAIError(w, routeErr.Status, routeErr.Type, routeErr.Message)
 		return
 	}
+	prevID := strings.TrimSpace(payload.PreviousResponseID)
+	prior, prevErr := loadPreviousMessages(uc, prevID)
+	if prevErr != nil {
+		act.Record(ActivityEntry{
+			Endpoint:       "/v1/responses",
+			RequestedModel: gatewayModel,
+			StatusCode:     prevErr.Status,
+			LatencyMs:      time.Since(start).Milliseconds(),
+			Stream:         payload.Stream,
+			Error:          prevErr.Message,
+		})
+		WriteOpenAIError(w, prevErr.Status, prevErr.Type, prevErr.Message)
+		return
+	}
 	rtSettings := cfg.Runtime.Get()
 	clientEffort := payload.clientEffort()
 
 	var (
-		chosenResp   *http.Response
-		chosenBody   []byte
-		chosenTarget RouteTarget
-		lastErr      *ProxyError
+		chosenResp     *http.Response
+		chosenBody     []byte
+		chosenTarget   RouteTarget
+		chosenMessages []map[string]any
+		lastErr        *ProxyError
 	)
 
 	for _, attempt := range attempts {
@@ -225,6 +416,9 @@ func HandleOpenAIResponses(
 		}
 		directive := ResolveEffort(cfg, attempt, clientEffort)
 		chatPayload := payload.toOpenAIChatPayload(attempt, directive)
+		if len(prior) > 0 {
+			prependResponseHistory(chatPayload, prior)
+		}
 		var resp *http.Response
 		var upErr *ProxyError
 
@@ -246,10 +440,12 @@ func HandleOpenAIResponses(
 			}
 			chosenBody = body
 			chosenTarget = attempt
+			chosenMessages = messageMaps(chatPayload["messages"])
 			break
 		}
 		chosenResp = resp
 		chosenTarget = attempt
+		chosenMessages = messageMaps(chatPayload["messages"])
 		break
 	}
 
@@ -295,7 +491,10 @@ func HandleOpenAIResponses(
 				return
 			}
 		}
-		out := buildResponsesObjectFromChat(openAIResp, responseID, msgID, gatewayModel, created)
+		out := buildResponsesObjectFromChat(openAIResp, responseID, msgID, gatewayModel, created, prevID)
+		if uc.responses != nil {
+			uc.responses.Save(responseID, chosenMessages, assistantMessageFromChat(openAIResp))
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(out)
 		act.Record(ActivityEntry{
@@ -323,11 +522,11 @@ func HandleOpenAIResponses(
 
 	emit("response.created", map[string]any{
 		"type":     "response.created",
-		"response": responseSkeleton(responseID, gatewayModel, created, "in_progress"),
+		"response": responseSkeleton(responseID, gatewayModel, created, "in_progress", prevID),
 	})
 	emit("response.in_progress", map[string]any{
 		"type":     "response.in_progress",
-		"response": responseSkeleton(responseID, gatewayModel, created, "in_progress"),
+		"response": responseSkeleton(responseID, gatewayModel, created, "in_progress", prevID),
 	})
 	emit("response.output_item.added", map[string]any{
 		"type":         "response.output_item.added",
@@ -543,7 +742,7 @@ func HandleOpenAIResponses(
 	}
 
 	if streamErr != nil && streamErr != io.EOF {
-		failed := responseSkeleton(responseID, gatewayModel, created, "failed")
+		failed := responseSkeleton(responseID, gatewayModel, created, "failed", prevID)
 		failed["error"] = map[string]any{"code": "server_error", "message": streamErr.Error()}
 		emit("response.failed", map[string]any{"type": "response.failed", "response": failed})
 		act.Record(ActivityEntry{
@@ -625,7 +824,29 @@ func HandleOpenAIResponses(
 
 	inTok, _ := asInt(usageMap["prompt_tokens"])
 	outTok, _ := asInt(usageMap["completion_tokens"])
-	completed := responseSkeleton(responseID, gatewayModel, created, "completed")
+	completed := responseSkeleton(responseID, gatewayModel, created, "completed", prevID)
+	if uc.responses != nil {
+		asst := map[string]any{"role": "assistant", "content": fullText}
+		if len(toolIDs) > 0 {
+			var tcs []any
+			for _, i := range toolIDs {
+				st := tools[i]
+				tcs = append(tcs, map[string]any{
+					"id":   st.callID,
+					"type": "function",
+					"function": map[string]any{
+						"name":      st.name,
+						"arguments": st.args.String(),
+					},
+				})
+			}
+			asst["tool_calls"] = tcs
+			if fullText == "" {
+				asst["content"] = nil
+			}
+		}
+		uc.responses.Save(responseID, chosenMessages, asst)
+	}
 	completed["output"] = outputItems
 	completed["usage"] = map[string]any{
 		"input_tokens":          inTok,
@@ -696,7 +917,7 @@ func anthToOpenAIChatShape(anth map[string]any) map[string]any {
 	}
 }
 
-func buildResponsesObjectFromChat(openAIResp map[string]any, responseID, msgID, gatewayModel string, created int64) map[string]any {
+func buildResponsesObjectFromChat(openAIResp map[string]any, responseID, msgID, gatewayModel string, created int64, previousID string) map[string]any {
 	choices, _ := openAIResp["choices"].([]any)
 	var choice map[string]any
 	if len(choices) > 0 {
@@ -743,7 +964,7 @@ func buildResponsesObjectFromChat(openAIResp map[string]any, responseID, msgID, 
 	usage, _ := openAIResp["usage"].(map[string]any)
 	inTok, _ := asInt(usage["prompt_tokens"])
 	outTok, _ := asInt(usage["completion_tokens"])
-	resp := responseSkeleton(responseID, gatewayModel, created, "completed")
+	resp := responseSkeleton(responseID, gatewayModel, created, "completed", previousID)
 	resp["output"] = output
 	resp["usage"] = map[string]any{
 		"input_tokens":          inTok,
@@ -755,7 +976,11 @@ func buildResponsesObjectFromChat(openAIResp map[string]any, responseID, msgID, 
 	return resp
 }
 
-func responseSkeleton(id, model string, created int64, status string) map[string]any {
+func responseSkeleton(id, model string, created int64, status, previousID string) map[string]any {
+	var prev any
+	if previousID != "" {
+		prev = previousID
+	}
 	return map[string]any{
 		"id":                   id,
 		"object":               "response",
@@ -768,7 +993,7 @@ func responseSkeleton(id, model string, created int64, status string) map[string
 		"instructions":         nil,
 		"max_output_tokens":    nil,
 		"parallel_tool_calls":  true,
-		"previous_response_id": nil,
+		"previous_response_id": prev,
 		"reasoning":            nil,
 		"store":                false,
 		"temperature":          1.0,
