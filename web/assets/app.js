@@ -112,8 +112,14 @@
   }
 
   function baseGatewayUrl() {
-    const port = (state.runtime && state.runtime.server_port) || window.location.port || '8082';
-    return `${window.location.protocol}//${window.location.hostname}:${port}`;
+    // Use the address the browser actually loaded. runtime.server_port is the
+    // saved setting and can differ until Cosplay is restarted, or when --port
+    // overrides it.
+    if (window.location.host) {
+      return `${window.location.protocol}//${window.location.host}`;
+    }
+    const port = (state.runtime && state.runtime.server_port) || '8082';
+    return `http://127.0.0.1:${port}`;
   }
 
   // --- Theme ---------------------------------------------------------------
