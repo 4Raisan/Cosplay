@@ -178,8 +178,7 @@ func HandleOpenAIResponses(
 	if gatewayModel == "" {
 		gatewayModel = "cosplay-default"
 	}
-
-	primary, routeErr := ResolveRoute(gatewayModel, cfg)
+	primary, attempts, routeErr := AttemptChain(gatewayModel, cfg)
 	if routeErr != nil {
 		act.Record(ActivityEntry{
 			Endpoint:       "/v1/responses",
@@ -192,8 +191,6 @@ func HandleOpenAIResponses(
 		WriteOpenAIError(w, routeErr.Status, routeErr.Type, routeErr.Message)
 		return
 	}
-
-	attempts := append([]RouteTarget{primary}, FallbackTargets(primary, cfg)...)
 	rtSettings := cfg.Runtime.Get()
 	clientEffort := payload.clientEffort()
 
@@ -588,11 +585,11 @@ func HandleOpenAIResponses(
 	completed := responseSkeleton(responseID, gatewayModel, created, "completed")
 	completed["output"] = outputItems
 	completed["usage"] = map[string]any{
-		"input_tokens":         inTok,
-		"input_tokens_details": map[string]any{},
-		"output_tokens":        outTok,
+		"input_tokens":          inTok,
+		"input_tokens_details":  map[string]any{},
+		"output_tokens":         outTok,
 		"output_tokens_details": map[string]any{},
-		"total_tokens":         inTok + outTok,
+		"total_tokens":          inTok + outTok,
 	}
 	if finishReason == "length" {
 		completed["incomplete_details"] = map[string]any{"reason": "max_output_tokens"}

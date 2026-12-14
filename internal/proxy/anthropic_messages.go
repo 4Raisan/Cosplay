@@ -117,7 +117,7 @@ func HandleAnthropicMessages(
 		gatewayModel = "cosplay-default"
 	}
 
-	primary, routeErr := ResolveRoute(gatewayModel, cfg)
+	primary, attempts, routeErr := AttemptChain(gatewayModel, cfg)
 	if routeErr != nil {
 		act.Record(ActivityEntry{
 			Endpoint:       "/v1/messages",
@@ -130,8 +130,6 @@ func HandleAnthropicMessages(
 		WriteAnthropicError(w, routeErr.Status, routeErr.Type, routeErr.Message, rid)
 		return
 	}
-
-	attempts := append([]RouteTarget{primary}, FallbackTargets(primary, cfg)...)
 	rtSettings := cfg.Runtime.Get()
 	clientEffort := payload.ClientEffort()
 	inputTokens := EstimateAnthropicTokens(&payload)

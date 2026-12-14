@@ -141,6 +141,21 @@ func ResolveRoute(gatewayModel string, cfg *config.Manager) (RouteTarget, *Proxy
 	return RouteTarget{}, NewNotFoundError(fmt.Sprintf("Unknown model %q and no default route is configured.", g))
 }
 
+// AttemptChain resolves the primary route and appends configured fallbacks.
+// When the primary provider is missing or disabled, the fallbacks are still
+// tried. The original resolve error is returned only when nothing usable remains.
+func AttemptChain(gatewayModel string, cfg *config.Manager) (RouteTarget, []RouteTarget, *ProxyError) {
+	primary, err := ResolveRoute(gatewayModel, cfg)
+	if err == nil {
+		return primary, append([]RouteTarget{primary}, FallbackTargets(primary, cfg)...), nil
+	}
+	chain := FallbackTargets(RouteTarget{}, cfg)
+	if len(chain) == 0 {
+		return RouteTarget{}, nil, err
+	}
+	return chain[0], chain, nil
+}
+
 func FallbackTargets(primary RouteTarget, cfg *config.Manager) []RouteTarget {
 	routing := cfg.Routing.Get()
 	var out []RouteTarget

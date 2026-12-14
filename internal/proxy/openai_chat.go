@@ -44,7 +44,7 @@ func HandleOpenAIChatCompletions(
 	stream, _ := payload["stream"].(bool)
 	clientEffort := extractOpenAIClientEffort(payload)
 
-	primary, routeErr := ResolveRoute(gatewayModel, cfg)
+	primary, attempts, routeErr := AttemptChain(gatewayModel, cfg)
 	if routeErr != nil {
 		act.Record(ActivityEntry{
 			Endpoint:       "/v1/chat/completions",
@@ -57,8 +57,6 @@ func HandleOpenAIChatCompletions(
 		WriteProxyError(w, r, routeErr, "")
 		return
 	}
-
-	attempts := append([]RouteTarget{primary}, FallbackTargets(primary, cfg)...)
 	rtSettings := cfg.Runtime.Get()
 
 	var (
