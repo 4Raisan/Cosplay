@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,6 +21,15 @@ import (
 
 // Version is overridden at build time via -ldflags "-X main.Version=..."
 var Version = "5.0.0"
+
+// joinHostPort formats a listen or probe address. IPv6 hosts are bracketed;
+// a value that already includes brackets is accepted either way.
+func joinHostPort(host string, port int) string {
+	host = strings.TrimSpace(host)
+	host = strings.TrimPrefix(host, "[")
+	host = strings.TrimSuffix(host, "]")
+	return net.JoinHostPort(host, strconv.Itoa(port))
+}
 
 func main() {
 	var (
@@ -73,7 +84,7 @@ func main() {
 		if probeHost == "0.0.0.0" || probeHost == "::" {
 			probeHost = "127.0.0.1"
 		}
-		url := fmt.Sprintf("http://%s:%d/health", probeHost, port)
+		url := "http://" + joinHostPort(probeHost, port) + "/health"
 		client := &http.Client{Timeout: 2 * time.Second}
 		resp, err := client.Get(url)
 		if err != nil || resp.StatusCode != http.StatusOK {
@@ -87,7 +98,7 @@ func main() {
 		return
 	}
 
-	addr := fmt.Sprintf("%s:%d", host, port)
+	addr := joinHostPort(host, port)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "cosplay: cannot listen on %s: %v\n", addr, err)
@@ -98,7 +109,7 @@ func main() {
 	if displayHost == "0.0.0.0" || displayHost == "::" {
 		displayHost = "127.0.0.1"
 	}
-	uiURL := fmt.Sprintf("http://%s:%d", displayHost, port)
+	uiURL := "http://" + joinHostPort(displayHost, port)
 
 	fmt.Printf("Cosplay v%s — Local AI Proxy Gateway\n", Version)
 	fmt.Printf("  Gateway & UI : %s\n", uiURL)
