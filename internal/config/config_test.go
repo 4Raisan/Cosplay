@@ -41,10 +41,10 @@ func TestConfigSelfHealingAndPartialUpdates(t *testing.T) {
 
 	// Partial routing update must not wipe other slots
 	p, err := mgr.Providers.Add(ProviderRecord{
-		Name:     "Ollama",
-		ApiType:  ApiLocal,
-		BaseURL:  "http://127.0.0.1:11434",
-		Enabled:  true,
+		Name:    "Ollama",
+		ApiType: ApiLocal,
+		BaseURL: "http://127.0.0.1:11434",
+		Enabled: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -95,5 +95,42 @@ func TestConfigSelfHealingAndPartialUpdates(t *testing.T) {
 	capRec, ok := mgr.ModelCaps.Get(p.ID, "llama3.2:latest")
 	if !ok || !capRec.Verified {
 		t.Fatalf("expected cap record persisted, got %+v", capRec)
+	}
+}
+
+func TestProviderSummaryIncludesCustomHeaders(t *testing.T) {
+	t.Setenv("COSPLAY_HOME", t.TempDir())
+	mgr, err := NewManager()
+	if err != nil {
+		t.Fatal(err)
+	}
+	added, err := mgr.Providers.Add(ProviderRecord{
+		Name:          "OpenRouter",
+		ApiType:       ApiOpenAICompat,
+		BaseURL:       "https://openrouter.ai/api/v1",
+		APIKey:        "secret",
+		CustomHeaders: map[string]string{"X-Title": "keep-me"},
+		Enabled:       true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, ok := mgr.Providers.Summary(added.ID)
+	if !ok || summary.CustomHeaders["X-Title"] != "keep-me" {
+		t.Fatalf("summary dropped custom headers: %+v", summary)
+	}
+	if summary.HasAPIKey != true {
+		t.Fatal("expected has_api_key")
+	}
+
+	// Omitting custom_headers must not wipe headers already stored.
+	name := "OpenRouter"
+	_, found, err := mgr.Providers.Update(added.ID, ProviderPatch{Name: &name})
+	if err != nil || !found {
+		t.Fatalf("update: found=%v err=%v", found, err)
+	}
+	got, _ := mgr.Providers.Get(added.ID)
+	if got.CustomHeaders["X-Title"] != "keep-me" {
+		t.Fatalf("omitted patch wiped headers: %+v", got.CustomHeaders)
 	}
 }

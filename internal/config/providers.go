@@ -14,9 +14,9 @@ type ApiType string
 
 const (
 	ApiOpenAICompat ApiType = "openai_compatible"
-	ApiAnthropic        ApiType = "anthropic"
-	ApiGemini           ApiType = "gemini"
-	ApiLocal            ApiType = "local"
+	ApiAnthropic    ApiType = "anthropic"
+	ApiGemini       ApiType = "gemini"
+	ApiLocal        ApiType = "local"
 )
 
 func ValidApiType(t ApiType) bool {
@@ -71,20 +71,21 @@ type ModelRecord struct {
 }
 
 type ProviderSummary struct {
-	ID                  string           `json:"id"`
-	Name                string           `json:"name"`
-	ApiType             ApiType          `json:"api_type"`
-	BaseURL             string           `json:"base_url"`
-	AuthKind            string           `json:"auth_kind"`
-	ConnectionStatus    ConnectionStatus `json:"connection_status"`
-	ModelCount          int              `json:"model_count"`
-	WorkingModelCount   int              `json:"working_model_count"`
-	UncheckedModelCount int              `json:"unchecked_model_count"`
-	FailedModelCount    int              `json:"failed_model_count"`
-	CreatedAt           string           `json:"created_at"`
-	UpdatedAt           string           `json:"updated_at"`
-	Enabled             bool             `json:"enabled"`
-	HasAPIKey           bool             `json:"has_api_key"`
+	ID                  string            `json:"id"`
+	Name                string            `json:"name"`
+	ApiType             ApiType           `json:"api_type"`
+	BaseURL             string            `json:"base_url"`
+	AuthKind            string            `json:"auth_kind"`
+	ConnectionStatus    ConnectionStatus  `json:"connection_status"`
+	ModelCount          int               `json:"model_count"`
+	WorkingModelCount   int               `json:"working_model_count"`
+	UncheckedModelCount int               `json:"unchecked_model_count"`
+	FailedModelCount    int               `json:"failed_model_count"`
+	CreatedAt           string            `json:"created_at"`
+	UpdatedAt           string            `json:"updated_at"`
+	Enabled             bool              `json:"enabled"`
+	HasAPIKey           bool              `json:"has_api_key"`
+	CustomHeaders       map[string]string `json:"custom_headers,omitempty"`
 }
 
 type ProviderPatch struct {
@@ -342,6 +343,13 @@ func (ps *ProviderStore) Summaries() []ProviderSummary {
 				unchecked++
 			}
 		}
+		var headers map[string]string
+		if len(rec.CustomHeaders) > 0 {
+			headers = make(map[string]string, len(rec.CustomHeaders))
+			for k, v := range rec.CustomHeaders {
+				headers[k] = v
+			}
+		}
 		out = append(out, ProviderSummary{
 			ID:                  rec.ID,
 			Name:                rec.Name,
@@ -357,6 +365,7 @@ func (ps *ProviderStore) Summaries() []ProviderSummary {
 			UpdatedAt:           rec.UpdatedAt,
 			Enabled:             rec.Enabled,
 			HasAPIKey:           strings.TrimSpace(rec.APIKey) != "",
+			CustomHeaders:       headers,
 		})
 	}
 	return out

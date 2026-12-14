@@ -552,7 +552,8 @@
     $('provBaseUrl').value = p.base_url;
     $('provApiKey').value = '';
     $('provKeyHint').textContent = p.has_api_key ? '(leave blank to keep existing key)' : '(no key set)';
-    $('provHeaders').value = '';
+    const existingHeaders = p.custom_headers && Object.keys(p.custom_headers).length ? p.custom_headers : null;
+    $('provHeaders').value = existingHeaders ? JSON.stringify(existingHeaders, null, 2) : '';
     $('provEnabled').checked = !!p.enabled;
     $('provEnabledRow').hidden = false;
     $('provValidateResult').hidden = true;
