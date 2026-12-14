@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"cosplay/internal/config"
 	"cosplay/internal/providers"
@@ -43,13 +44,13 @@ func (uc *UpstreamClient) SendOpenAIChat(ctx context.Context, target RouteTarget
 		delete(body, "stream_options")
 	}
 
-	resp, rawErr, pErr := uc.doJSONPost(ctx, url, target, body)
+	resp, rawErr, pErr := uc.doJSONPost(ctx, url, target, body, stream)
 	if pErr != nil && sentStreamOpts && resp != nil && resp.StatusCode == http.StatusBadRequest {
 		low := strings.ToLower(rawErr)
 		if strings.Contains(low, "stream_options") || strings.Contains(low, "include_usage") || strings.Contains(low, "unrecognized") || strings.Contains(low, "extra") {
 			uc.noStreamOpts.Store(target.ProviderID, true)
 			delete(body, "stream_options")
-			resp, _, pErr = uc.doJSONPost(ctx, url, target, body)
+			resp, _, pErr = uc.doJSONPost(ctx, url, target, body, stream)
 		}
 	}
 	return resp, pErr
@@ -63,14 +64,32 @@ func (uc *UpstreamClient) SendAnthropicMessages(ctx context.Context, target Rout
 	body := cloneMap(payload)
 	body["model"] = target.Model
 	body["stream"] = stream
-	resp, _, pErr := uc.doJSONPost(ctx, url, target, body)
+	resp, _, pErr := uc.doJSONPost(ctx, url, target, body, stream)
 	return resp, pErr
 }
 
-func (uc *UpstreamClient) doJSONPost(ctx context.Context, targetURL string, target RouteTarget, body map[string]any) (*http.Response, string, *ProxyError) {
+func (uc *UpstreamClient) doJSONPost(ctx context.Context, targetURL string, target RouteTarget, body map[string]any, stream bool) (*http.Response, string, *ProxyError) {
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return nil, "", NewInvalidRequest("Failed to encode upstream request: " + err.Error())
+	}
+
+	rt := uc.cfg.Runtime.Get()
+	ctx = providers.WithDialTimeout(ctx, time.Duration(rt.ConnectionTimeout)*time.Second)
+
+	// Streaming responses stay open for the life of the generation. The read
+	// timeout bounds non-streaming calls, whose body is consumed before return.
+	var cancel context.CancelFunc
+	if !stream && rt.HTTPReadTimeout > 0 {
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(rt.HTTPReadTimeout)*time.Second)
+	}
+	keepCancel := false
+	if cancel != nil {
+		defer func() {
+			if !keepCancel {
+				cancel()
+			}
+		}()
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(raw))
@@ -91,7 +110,23 @@ func (uc *UpstreamClient) doJSONPost(ctx context.Context, targetURL string, targ
 		}
 		return resp, snippet, NewUpstreamError(resp.StatusCode, snippet)
 	}
+	if cancel != nil {
+		resp.Body = &cancelOnClose{ReadCloser: resp.Body, cancel: cancel}
+		keepCancel = true
+	}
 	return resp, "", nil
+}
+
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+	once   sync.Once
+}
+
+func (c *cancelOnClose) Close() error {
+	err := c.ReadCloser.Close()
+	c.once.Do(c.cancel)
+	return err
 }
 
 func extractUpstreamErrorMessage(r io.Reader) string {
