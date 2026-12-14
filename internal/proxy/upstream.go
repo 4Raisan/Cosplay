@@ -77,10 +77,11 @@ func (uc *UpstreamClient) doJSONPost(ctx context.Context, targetURL string, targ
 	rt := uc.cfg.Runtime.Get()
 	ctx = providers.WithDialTimeout(ctx, time.Duration(rt.ConnectionTimeout)*time.Second)
 
-	// Streaming responses stay open for the life of the generation. The read
-	// timeout bounds non-streaming calls, whose body is consumed before return.
+	// http_read_timeout bounds the whole upstream call. That includes a stream:
+	// the cancel stays on the body until it is closed, so a slow SSE read stops
+	// at the same deadline as a non-streaming body.
 	var cancel context.CancelFunc
-	if !stream && rt.HTTPReadTimeout > 0 {
+	if rt.HTTPReadTimeout > 0 {
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(rt.HTTPReadTimeout)*time.Second)
 	}
 	keepCancel := false

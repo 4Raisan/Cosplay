@@ -15,7 +15,7 @@
 - The models dialog stops polling when it is closed or the refresh fails, and a page that fails to load shows an error.
 - IPv6 bind addresses (`--host ::1`) are bracketed so the process can listen and `--health-check` can probe them.
 - Configured fallbacks are used when the primary provider is missing or disabled, instead of failing before failover.
-- `connection_timeout` bounds upstream dials, and `http_read_timeout` bounds non-streaming upstream calls. Streaming responses are left open for the length of the generation.
+- `connection_timeout` bounds upstream dials, and `http_read_timeout` bounds upstream calls, including streaming responses.
 - Anthropic thinking budgets are clamped against `max_tokens` when that field arrives as a JSON number.
 - `POST /v1/responses` without `input` returns 400 instead of forwarding an empty prompt.
 - Editing a provider keeps its custom headers, and the edit form shows the headers that are already saved.

@@ -20,8 +20,8 @@ var SharedTransport = &http.Transport{
 	ExpectContinueTimeout: 1 * time.Second,
 }
 
-// StreamClient has no overall Client.Timeout so long-lived SSE streams are bounded
-// by request context and upstream response-header timeouts instead.
+// StreamClient has no overall Client.Timeout. SSE streams are bounded by the
+// request context, which the proxy sets from http_read_timeout.
 var StreamClient = &http.Client{
 	Transport: SharedTransport,
 }
