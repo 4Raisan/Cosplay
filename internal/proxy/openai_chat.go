@@ -61,6 +61,7 @@ func HandleOpenAIChatCompletions(
 
 	var (
 		chosenResp   *http.Response
+		chosenBody   []byte
 		chosenTarget RouteTarget
 		lastErr      *ProxyError
 	)
@@ -88,12 +89,22 @@ func HandleOpenAIChatCompletions(
 			lastErr = upErr
 			continue
 		}
+		if !stream {
+			body, readErr := readUpstreamBody(resp)
+			if readErr != nil {
+				lastErr = readErr
+				continue
+			}
+			chosenBody = body
+			chosenTarget = attempt
+			break
+		}
 		chosenResp = resp
 		chosenTarget = attempt
 		break
 	}
 
-	if chosenResp == nil {
+	if chosenResp == nil && chosenBody == nil {
 		if lastErr == nil {
 			lastErr = NewUpstreamError(http.StatusBadGateway, "All configured providers failed.")
 		}
@@ -110,20 +121,18 @@ func HandleOpenAIChatCompletions(
 		WriteProxyError(w, r, lastErr, "")
 		return
 	}
-	defer chosenResp.Body.Close()
+	if chosenResp != nil {
+		defer chosenResp.Body.Close()
+	}
 
 	cfg.ModelCaps.MarkModelUsed(chosenTarget.ProviderID, chosenTarget.Model, HeuristicRank(chosenTarget.Model))
 
 	if !stream {
 		if chosenTarget.ApiType == config.ApiAnthropic {
-			handleOpenAIChatFromAnthropicNonStream(w, chosenResp, gatewayModel, chosenTarget, act, start)
+			handleOpenAIChatFromAnthropicNonStream(w, chosenBody, gatewayModel, chosenTarget, act, start)
 			return
 		}
-		rawBytes, err := io.ReadAll(io.LimitReader(chosenResp.Body, 32<<20))
-		if err != nil {
-			WriteOpenAIError(w, http.StatusBadGateway, "api_error", "Failed reading upstream response: "+err.Error())
-			return
-		}
+		rawBytes := chosenBody
 		var out map[string]any
 		if json.Unmarshal(rawBytes, &out) == nil {
 			out["model"] = gatewayModel
@@ -170,7 +179,7 @@ func HandleOpenAIChatCompletions(
 		return
 	}
 
-	err := IterSSE(chosenResp.Body, func(_ string, data string) error {
+	err := IterSSE(asChatSSE(chosenResp.Body), func(_ string, data string) error {
 		if data == "[DONE]" {
 			_, _ = io.WriteString(w, "data: [DONE]\n\n")
 			if flusher != nil {
@@ -314,22 +323,12 @@ func openAIChatToAnthropicPayload(payload map[string]any, target RouteTarget, di
 				"tool_use_id": callID,
 				"content":     txt,
 			}
-			// Merge consecutive tool_results into a single user message for Anthropic compliance
-			if len(anthMsgs) > 0 && anthMsgs[len(anthMsgs)-1]["role"] == "user" {
-				if prevBlocks, ok := anthMsgs[len(anthMsgs)-1]["content"].([]map[string]any); ok {
-					anthMsgs[len(anthMsgs)-1]["content"] = append(prevBlocks, trBlock)
-					continue
-				}
-			}
-			anthMsgs = append(anthMsgs, map[string]any{
-				"role":    "user",
-				"content": []map[string]any{trBlock},
-			})
+			// Anthropic rejects back-to-back user turns. Tool results and a
+			// following user message have to share one user turn.
+			anthMsgs = appendAnthropicUserBlocks(anthMsgs, []map[string]any{trBlock})
 		default:
 			blocks := openAIUserContentToAnthropicBlocks(m["content"])
-			if len(blocks) > 0 {
-				anthMsgs = append(anthMsgs, map[string]any{"role": "user", "content": blocks})
-			}
+			anthMsgs = appendAnthropicUserBlocks(anthMsgs, blocks)
 		}
 	}
 
@@ -458,9 +457,25 @@ func openAIUserContentToAnthropicBlocks(content any) []map[string]any {
 	return nil
 }
 
-func handleOpenAIChatFromAnthropicNonStream(w http.ResponseWriter, resp *http.Response, gatewayModel string, target RouteTarget, act *ActivityBuffer, start time.Time) {
+func appendAnthropicUserBlocks(msgs []map[string]any, blocks []map[string]any) []map[string]any {
+	if len(blocks) == 0 {
+		return msgs
+	}
+	if n := len(msgs); n > 0 && msgs[n-1]["role"] == "user" {
+		if prev, ok := msgs[n-1]["content"].([]map[string]any); ok {
+			msgs[n-1]["content"] = append(prev, blocks...)
+			return msgs
+		}
+	}
+	return append(msgs, map[string]any{
+		"role":    "user",
+		"content": blocks,
+	})
+}
+
+func handleOpenAIChatFromAnthropicNonStream(w http.ResponseWriter, raw []byte, gatewayModel string, target RouteTarget, act *ActivityBuffer, start time.Time) {
 	var anth map[string]any
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&anth); err != nil {
+	if err := json.Unmarshal(raw, &anth); err != nil {
 		WriteOpenAIError(w, http.StatusBadGateway, "api_error", "Failed decoding Anthropic response: "+err.Error())
 		return
 	}

@@ -166,6 +166,84 @@ func cloneMap(src map[string]any) map[string]any {
 	return out
 }
 
+// asChatSSE passes an SSE body through. When an upstream ignores stream=true
+// and returns one JSON chat completion, that body is turned into a single
+// SSE chunk so the client does not finish on an empty [DONE].
+func asChatSSE(r io.Reader) io.Reader {
+	br := bufio.NewReader(r)
+	var skipped []byte
+	for {
+		b, err := br.ReadByte()
+		if err != nil {
+			return io.MultiReader(bytes.NewReader(skipped), br)
+		}
+		if b == ' ' || b == '\n' || b == '\r' || b == '\t' {
+			skipped = append(skipped, b)
+			continue
+		}
+		if b != '{' {
+			_ = br.UnreadByte()
+			return io.MultiReader(bytes.NewReader(skipped), br)
+		}
+		rest, readErr := io.ReadAll(io.LimitReader(br, 32<<20))
+		raw := append([]byte{'{'}, rest...)
+		if readErr != nil {
+			return bytes.NewReader(append(skipped, raw...))
+		}
+		var obj map[string]any
+		if json.Unmarshal(raw, &obj) != nil {
+			return bytes.NewReader(append(skipped, raw...))
+		}
+		return strings.NewReader(jsonChatCompletionToSSE(obj))
+	}
+}
+
+func jsonChatCompletionToSSE(obj map[string]any) string {
+	choices, _ := obj["choices"].([]any)
+	for _, cRaw := range choices {
+		c, ok := cRaw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if _, hasDelta := c["delta"]; hasDelta {
+			continue
+		}
+		msg, _ := c["message"].(map[string]any)
+		if msg == nil {
+			continue
+		}
+		delta := map[string]any{}
+		if txt := extractPlainText(msg["content"]); txt != "" {
+			delta["content"] = txt
+		}
+		if tcs, ok := msg["tool_calls"]; ok {
+			delta["tool_calls"] = tcs
+		}
+		if rc, _ := msg["reasoning_content"].(string); rc != "" {
+			delta["reasoning_content"] = rc
+		}
+		c["delta"] = delta
+		delete(c, "message")
+	}
+	if obj["object"] == nil || obj["object"] == "chat.completion" {
+		obj["object"] = "chat.completion.chunk"
+	}
+	raw, _ := json.Marshal(obj)
+	return "data: " + string(raw) + "\n\n"
+}
+
+// readUpstreamBody reads a non-streaming upstream body and closes it.
+// A read error is a failed attempt, so the caller can try the next fallback
+// before anything has been written to the client.
+func readUpstreamBody(resp *http.Response) ([]byte, *ProxyError) {
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return nil, NewUpstreamError(http.StatusBadGateway, "Failed reading upstream response: "+err.Error())
+	}
+	return b, nil
+}
+
 // IterSSE parses standard SSE events (supporting both `event:` + `data:` blocks and `data:`-only lines).
 func IterSSE(r io.Reader, fn func(eventName, data string) error) error {
 	scanner := bufio.NewScanner(r)

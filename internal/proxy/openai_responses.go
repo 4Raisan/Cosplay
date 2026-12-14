@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -212,6 +213,7 @@ func HandleOpenAIResponses(
 
 	var (
 		chosenResp   *http.Response
+		chosenBody   []byte
 		chosenTarget RouteTarget
 		lastErr      *ProxyError
 	)
@@ -236,12 +238,22 @@ func HandleOpenAIResponses(
 			lastErr = upErr
 			continue
 		}
+		if !payload.Stream {
+			body, readErr := readUpstreamBody(resp)
+			if readErr != nil {
+				lastErr = readErr
+				continue
+			}
+			chosenBody = body
+			chosenTarget = attempt
+			break
+		}
 		chosenResp = resp
 		chosenTarget = attempt
 		break
 	}
 
-	if chosenResp == nil {
+	if chosenResp == nil && chosenBody == nil {
 		if lastErr == nil {
 			lastErr = NewUpstreamError(http.StatusBadGateway, "All providers failed.")
 		}
@@ -258,7 +270,9 @@ func HandleOpenAIResponses(
 		WriteOpenAIError(w, lastErr.Status, lastErr.Type, lastErr.Message)
 		return
 	}
-	defer chosenResp.Body.Close()
+	if chosenResp != nil {
+		defer chosenResp.Body.Close()
+	}
 
 	cfg.ModelCaps.MarkModelUsed(chosenTarget.ProviderID, chosenTarget.Model, HeuristicRank(chosenTarget.Model))
 
@@ -270,13 +284,13 @@ func HandleOpenAIResponses(
 		var openAIResp map[string]any
 		if chosenTarget.ApiType == config.ApiAnthropic {
 			var anth map[string]any
-			if err := json.NewDecoder(io.LimitReader(chosenResp.Body, 32<<20)).Decode(&anth); err != nil {
+			if err := json.Unmarshal(chosenBody, &anth); err != nil {
 				WriteOpenAIError(w, http.StatusBadGateway, "api_error", "Failed decoding upstream response: "+err.Error())
 				return
 			}
 			openAIResp = anthToOpenAIChatShape(anth)
 		} else {
-			if err := json.NewDecoder(io.LimitReader(chosenResp.Body, 32<<20)).Decode(&openAIResp); err != nil {
+			if err := json.Unmarshal(chosenBody, &openAIResp); err != nil {
 				WriteOpenAIError(w, http.StatusBadGateway, "api_error", "Failed decoding upstream response: "+err.Error())
 				return
 			}
@@ -394,41 +408,52 @@ func HandleOpenAIResponses(
 						st.callID = id
 					}
 					fn, _ := tc["function"].(map[string]any)
+					chunkArgs := ""
 					if fn != nil {
 						if name, _ := fn["name"].(string); name != "" {
 							st.name = name
 						}
-						if !st.added && st.name != "" {
-							st.added = true
-							cid := st.callID
-							if cid == "" {
-								cid = fmt.Sprintf("call_%d", idx)
-							}
-							st.callID = cid
-							emit("response.output_item.added", map[string]any{
-								"type":         "response.output_item.added",
+						if args, _ := fn["arguments"].(string); args != "" {
+							chunkArgs = args
+							st.args.WriteString(args)
+						}
+					}
+					if !st.added && st.name != "" {
+						st.added = true
+						cid := st.callID
+						if cid == "" {
+							cid = fmt.Sprintf("call_%d", idx)
+						}
+						st.callID = cid
+						emit("response.output_item.added", map[string]any{
+							"type":         "response.output_item.added",
+							"output_index": st.outputIndex,
+							"item": map[string]any{
+								"id":        st.itemID,
+								"type":      "function_call",
+								"status":    "in_progress",
+								"call_id":   cid,
+								"name":      st.name,
+								"arguments": "",
+							},
+						})
+						// Arguments may have arrived before the name. Emit the
+						// whole buffer once the function call exists.
+						if st.args.Len() > 0 {
+							emit("response.function_call_arguments.delta", map[string]any{
+								"type":         "response.function_call_arguments.delta",
+								"item_id":      st.itemID,
 								"output_index": st.outputIndex,
-								"item": map[string]any{
-									"id":        st.itemID,
-									"type":      "function_call",
-									"status":    "in_progress",
-									"call_id":   cid,
-									"name":      st.name,
-									"arguments": "",
-								},
+								"delta":        st.args.String(),
 							})
 						}
-						if args, _ := fn["arguments"].(string); args != "" {
-							st.args.WriteString(args)
-							if st.added {
-								emit("response.function_call_arguments.delta", map[string]any{
-									"type":         "response.function_call_arguments.delta",
-									"item_id":      st.itemID,
-									"output_index": st.outputIndex,
-									"delta":        args,
-								})
-							}
-						}
+					} else if st.added && chunkArgs != "" {
+						emit("response.function_call_arguments.delta", map[string]any{
+							"type":         "response.function_call_arguments.delta",
+							"item_id":      st.itemID,
+							"output_index": st.outputIndex,
+							"delta":        chunkArgs,
+						})
 					}
 				}
 			}
@@ -505,7 +530,7 @@ func HandleOpenAIResponses(
 			return nil
 		})
 	} else {
-		streamErr = IterSSE(chosenResp.Body, func(_ string, data string) error {
+		streamErr = IterSSE(asChatSSE(chosenResp.Body), func(_ string, data string) error {
 			if data == "[DONE]" {
 				return io.EOF
 			}
@@ -566,11 +591,13 @@ func HandleOpenAIResponses(
 	})
 
 	outputItems := []map[string]any{msgItem}
-	for i := 0; i < len(tools); i++ {
-		st, ok := tools[i]
-		if !ok {
-			continue
-		}
+	toolIDs := make([]int, 0, len(tools))
+	for id := range tools {
+		toolIDs = append(toolIDs, id)
+	}
+	sort.Ints(toolIDs)
+	for _, i := range toolIDs {
+		st := tools[i]
 		if st.callID == "" {
 			st.callID = fmt.Sprintf("call_%d", i)
 		}
@@ -676,7 +703,7 @@ func buildResponsesObjectFromChat(openAIResp map[string]any, responseID, msgID, 
 		choice, _ = choices[0].(map[string]any)
 	}
 	msg, _ := choice["message"].(map[string]any)
-	txt, _ := msg["content"].(string)
+	txt := extractPlainText(msg["content"])
 
 	output := []map[string]any{
 		{

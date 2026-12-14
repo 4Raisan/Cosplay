@@ -136,6 +136,7 @@ func HandleAnthropicMessages(
 
 	var (
 		chosenResp   *http.Response
+		chosenBody   []byte
 		chosenTarget RouteTarget
 		lastErr      *ProxyError
 	)
@@ -166,12 +167,22 @@ func HandleAnthropicMessages(
 			lastErr = upErr
 			continue
 		}
+		if !payload.Stream {
+			body, readErr := readUpstreamBody(resp)
+			if readErr != nil {
+				lastErr = readErr
+				continue
+			}
+			chosenBody = body
+			chosenTarget = attempt
+			break
+		}
 		chosenResp = resp
 		chosenTarget = attempt
 		break
 	}
 
-	if chosenResp == nil {
+	if chosenResp == nil && chosenBody == nil {
 		if lastErr == nil {
 			lastErr = NewUpstreamError(http.StatusBadGateway, "All providers failed.")
 		}
@@ -188,29 +199,26 @@ func HandleAnthropicMessages(
 		WriteAnthropicError(w, lastErr.Status, lastErr.Type, lastErr.Message, rid)
 		return
 	}
-	defer chosenResp.Body.Close()
+	if chosenResp != nil {
+		defer chosenResp.Body.Close()
+	}
 
 	cfg.ModelCaps.MarkModelUsed(chosenTarget.ProviderID, chosenTarget.Model, HeuristicRank(chosenTarget.Model))
 
 	if !payload.Stream {
 		if chosenTarget.ApiType == config.ApiAnthropic {
-			outBytes, err := io.ReadAll(io.LimitReader(chosenResp.Body, 32<<20))
-			if err != nil {
-				WriteAnthropicError(w, http.StatusBadGateway, "api_error", "Failed reading upstream response: "+err.Error(), rid)
-				return
-			}
 			var out map[string]any
-			if json.Unmarshal(outBytes, &out) == nil {
+			if json.Unmarshal(chosenBody, &out) == nil {
 				out["model"] = gatewayModel
 				w.Header().Set("Content-Type", "application/json")
 				_ = json.NewEncoder(w).Encode(out)
 			} else {
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write(outBytes)
+				_, _ = w.Write(chosenBody)
 			}
 		} else {
 			var openAIResp map[string]any
-			if err := json.NewDecoder(io.LimitReader(chosenResp.Body, 32<<20)).Decode(&openAIResp); err != nil {
+			if err := json.Unmarshal(chosenBody, &openAIResp); err != nil {
 				WriteAnthropicError(w, http.StatusBadGateway, "api_error", "Failed decoding upstream response: "+err.Error(), rid)
 				return
 			}
@@ -272,7 +280,7 @@ func HandleAnthropicMessages(
 	}
 
 	translator := NewAnthropicStreamTranslator(gatewayModel, rid, inputTokens)
-	streamErr := IterSSE(chosenResp.Body, func(_ string, data string) error {
+	streamErr := IterSSE(asChatSSE(chosenResp.Body), func(_ string, data string) error {
 		if data == "[DONE]" {
 			return io.EOF
 		}
@@ -875,7 +883,7 @@ func TranslateOpenAINonStreamToAnthropic(data map[string]any, gatewayModel, requ
 	} else if r2, _ := msg["reasoning"].(string); r2 != "" {
 		content = append(content, map[string]any{"type": "thinking", "thinking": r2})
 	}
-	if txt, _ := msg["content"].(string); txt != "" {
+	if txt := extractPlainText(msg["content"]); txt != "" {
 		content = append(content, map[string]any{"type": "text", "text": txt})
 	}
 	if tcs, ok := msg["tool_calls"].([]any); ok {
