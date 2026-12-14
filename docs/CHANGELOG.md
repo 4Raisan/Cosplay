@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Bug fixes
+- A model name that is not a gateway slot and not a known provider model returns 404. It is not sent to the default route or the fallback chain.
 - A non-streaming upstream that sends headers and then stalls is failed over to the next configured provider. The failure is recorded in gateway traffic.
 - A streaming request whose upstream returns one JSON chat completion is forwarded as an SSE chunk instead of an empty `[DONE]`.
 - OpenAI tool-use turns translated to Anthropic keep the tool result and the following user message in one user turn, which Anthropic accepts.

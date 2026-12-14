@@ -116,12 +116,7 @@ func ResolveRoute(gatewayModel string, cfg *config.Manager) (RouteTarget, *Proxy
 		}
 	}
 
-	// 7. Fall back to configured default model
-	if def := routing.EffectiveDefault(); def != "" {
-		return refToTarget(def, "default", cfg)
-	}
-
-	return RouteTarget{}, NewNotFoundError(fmt.Sprintf("Unknown model %q and no default route is configured.", g))
+	return RouteTarget{}, newUnknownModelError(g)
 }
 
 // AttemptChain resolves the primary route and appends configured fallbacks.
@@ -131,6 +126,11 @@ func AttemptChain(gatewayModel string, cfg *config.Manager) (RouteTarget, []Rout
 	primary, err := ResolveRoute(gatewayModel, cfg)
 	if err == nil {
 		return primary, append([]RouteTarget{primary}, FallbackTargets(primary, cfg)...), nil
+	}
+	// A name that is not a slot and not a known provider model is a client
+	// error. Do not send it down the default route or the fallback chain.
+	if err.unknownModel {
+		return RouteTarget{}, nil, err
 	}
 	chain := FallbackTargets(RouteTarget{}, cfg)
 	if len(chain) == 0 {

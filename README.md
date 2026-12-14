@@ -84,6 +84,7 @@ curl http://127.0.0.1:8082/health
 **Model Routing Options:**
 - **Virtual Slots:** `cosplay-default`, `cosplay-coding`, `cosplay-fast`, `cosplay-reasoning`, `cosplay-research` — each backs onto primary + `fallback_1..3` chains and per-slot thinking effort arbitration (`auto | off | light | balanced | deep | xhigh | max`).
 - **Direct Model IDs:** Target any configured provider/model directly (`provider_id:model`, `provider_name:model`, or colon-containing tags like `llama3.2:latest` and `deepseek/deepseek-r1:free`).
+- **Unknown names:** A name that is not a slot and not a known provider model returns 404. It is not sent to the default route.
 
 ---
 

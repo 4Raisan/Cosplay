@@ -10,6 +10,9 @@ type ProxyError struct {
 	Status  int
 	Type    string
 	Message string
+	// unknownModel is set when the client named something that is not a slot
+	// and not a known provider model. Callers must not substitute another route.
+	unknownModel bool
 }
 
 func (e *ProxyError) Error() string {
@@ -26,6 +29,15 @@ func NewInvalidRequest(msg string) *ProxyError {
 
 func NewNotFoundError(msg string) *ProxyError {
 	return &ProxyError{Status: http.StatusNotFound, Type: "not_found_error", Message: msg}
+}
+
+func newUnknownModelError(name string) *ProxyError {
+	return &ProxyError{
+		Status:       http.StatusNotFound,
+		Type:         "not_found_error",
+		Message:      fmt.Sprintf("Unknown model %q.", name),
+		unknownModel: true,
+	}
 }
 
 func NewRateLimitError(msg string) *ProxyError {
