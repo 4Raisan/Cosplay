@@ -145,7 +145,9 @@ func ApplyAnthropicEffort(payload map[string]any, d EffortDirective) {
 		budget = 8192
 	}
 	// Anthropic requires max_tokens > budget_tokens when thinking is enabled.
-	if mt, ok := payload["max_tokens"].(int); ok && mt <= budget {
+	// Native /v1/messages bodies are decoded as map[string]any, so max_tokens
+	// arrives as float64 rather than int.
+	if mt, ok := asInt(payload["max_tokens"]); ok && mt <= budget {
 		budget = mt - 512
 		if budget < 1024 {
 			delete(payload, "thinking")
