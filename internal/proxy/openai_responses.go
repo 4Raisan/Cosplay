@@ -24,6 +24,17 @@ type ResponsesRequest struct {
 	Reasoning       map[string]any   `json:"reasoning,omitempty"`
 }
 
+func (r *ResponsesRequest) hasInput() bool {
+	switch inp := r.Input.(type) {
+	case string:
+		return strings.TrimSpace(inp) != ""
+	case []any:
+		return len(inp) > 0
+	default:
+		return false
+	}
+}
+
 func (r *ResponsesRequest) clientEffort() string {
 	if r.Reasoning != nil {
 		if eff, _ := r.Reasoning["effort"].(string); eff != "" {
@@ -178,6 +189,11 @@ func HandleOpenAIResponses(
 	if gatewayModel == "" {
 		gatewayModel = "cosplay-default"
 	}
+	if !payload.hasInput() {
+		WriteOpenAIError(w, http.StatusBadRequest, "invalid_request_error", "input is required.")
+		return
+	}
+
 	primary, attempts, routeErr := AttemptChain(gatewayModel, cfg)
 	if routeErr != nil {
 		act.Record(ActivityEntry{
