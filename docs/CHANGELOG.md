@@ -23,6 +23,7 @@
 - The Connect page copies the address the browser is actually using, including a `--port` override.
 - The model filter no longer clears the "checking" state while a working-check is still running.
 - The Unix installer accepts the documented `--yes` and `--no-launch` flags (`--no-launch` is the same as `--no-start`).
+- The Unix installer waits for the previous gateway to leave the listen port before it starts the new one.
 
 ## v5.0.0 — 2026-11-29
 

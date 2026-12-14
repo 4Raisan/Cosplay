@@ -120,7 +120,76 @@ fi
 mkdir -p "${BIN_DIR}"
 BIN_DEST="${BIN_DIR}/cosplay"
 
+# BEGIN PORT WAIT
+# The new process cannot bind until the one we just stopped has closed the port.
+listen_port_busy() {
+  local port="$1"
+  if command -v ss >/dev/null 2>&1; then
+    if ss -ltnH "sport = :${port}" 2>/dev/null | grep -q '[^[:space:]]'; then
+      return 0
+    fi
+    return 1
+  fi
+  if command -v lsof >/dev/null 2>&1; then
+    if lsof -nP -iTCP:"${port}" -sTCP:LISTEN >/dev/null 2>&1; then
+      return 0
+    fi
+    return 1
+  fi
+  if (echo >/dev/tcp/127.0.0.1/"${port}") >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
+wait_for_listen_port() {
+  local port="$1"
+  local tries="${2:-50}"
+  local i
+  for i in $(seq 1 "${tries}"); do
+    if ! listen_port_busy "${port}"; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  if listen_port_busy "${port}"; then
+    return 1
+  fi
+  return 0
+}
+
+wait_pids_gone() {
+  local pid i
+  for pid in "$@"; do
+    [[ -z "${pid}" ]] && continue
+    for i in $(seq 1 30); do
+      if ! kill -0 "${pid}" 2>/dev/null; then
+        break
+      fi
+      sleep 0.1
+    done
+    if kill -0 "${pid}" 2>/dev/null; then
+      kill -9 "${pid}" 2>/dev/null || true
+    fi
+  done
+}
+
+gateway_listen_port() {
+  local cfg="${COSPLAY_HOME:-${HOME}/.cosplay}/runtime.json"
+  local port="8082"
+  local found=""
+  if [[ -f "${cfg}" ]]; then
+    found="$(sed -n 's/.*"server_port"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "${cfg}" | head -n 1 || true)"
+  fi
+  if [[ -n "${found}" ]]; then
+    port="${found}"
+  fi
+  printf '%s\n' "${port}"
+}
+# END PORT WAIT
+
 # Stop existing process if running before replacing binary
+_stopped_pids=()
 if command -v pgrep >/dev/null 2>&1; then
   for _pid in $(pgrep -f "${BIN_DEST}" 2>/dev/null || true); do
     [ "${_pid}" = "$$" ] && continue
@@ -129,7 +198,11 @@ if command -v pgrep >/dev/null 2>&1; then
       *cosplay-uninstall*|*cosplay-setup*) continue ;;
     esac
     kill "${_pid}" 2>/dev/null || true
+    _stopped_pids+=("${_pid}")
   done
+fi
+if [[ ${#_stopped_pids[@]} -gt 0 ]]; then
+  wait_pids_gone "${_stopped_pids[@]}"
 fi
 
 cp "${BIN_SRC}" "${BIN_DEST}.tmp"
@@ -187,6 +260,10 @@ if [[ "${NO_START}" -eq 0 ]]; then
   LOG_FILE="${CFG_DIR}/server.log"
   mkdir -p "${CFG_DIR}"
   if ! "${BIN_DEST}" --health-check >/dev/null 2>&1; then
+    _port="$(gateway_listen_port)"
+    if ! wait_for_listen_port "${_port}" 50; then
+      echo "[Cosplay] WARNING: port ${_port} is still in use; the previous gateway may not have exited." >&2
+    fi
     nohup "${BIN_DEST}" --no-open >> "${LOG_FILE}" 2>&1 &
     for _ in $(seq 1 25); do
       sleep 0.15
