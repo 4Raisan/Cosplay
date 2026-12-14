@@ -106,54 +106,24 @@ if (Test-Path $repoIco) {
     Copy-Item -Force $repoIco (Join-Path $winStage 'cosplay-logo.ico')
 }
 
-$winZip = Join-Path $stageRoot 'win-setup.zip'
-Compress-Archive -Path (Join-Path $winStage '*') -DestinationPath $winZip -CompressionLevel Optimal
-
-$ico = Join-Path $stageRoot 'cosplay.ico'
+$stubDir = Join-Path $repoRoot 'installers\windows\sfxstub'
 if (Test-Path $repoIco) {
-    Copy-Item -Force $repoIco $ico
-} else {
-    Add-Type -AssemblyName System.Drawing
-    $logo = Join-Path $repoRoot 'assets\cosplay-logo.png'
-    if (-not (Test-Path $logo)) { throw "Logo not found at $logo" }
-    $bmp = [System.Drawing.Bitmap]::new($logo)
-    try {
-        $sq = New-Object System.Drawing.Bitmap 256, 256
-        try {
-            $g = [System.Drawing.Graphics]::FromImage($sq)
-            $g.InterpolationMode = 'HighQualityBicubic'
-            $g.SmoothingMode = 'HighQuality'
-            $g.DrawImage($bmp, 0, 0, 256, 256)
-            $g.Dispose()
-            $hIcon = $sq.GetHicon()
-            try {
-                $ic = [System.Drawing.Icon]::FromHandle($hIcon)
-                $fs = [IO.File]::Create($ico)
-                try { $ic.Save($fs) } finally { $fs.Dispose() }
-            } finally { try { [System.Runtime.InteropServices.Marshal]::DestroyIcon($hIcon) } catch { } }
-        } finally { $sq.Dispose() }
-    } finally { $bmp.Dispose() }
+    & $goExe run (Join-Path $repoRoot 'scripts\gen_syso.go') $repoIco (Join-Path $stubDir 'resource_windows_amd64.syso')
+    if ($LASTEXITCODE -ne 0) { throw 'gen_syso failed for the setup stub' }
 }
-
-$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
-if (-not (Test-Path $csc)) { throw 'csc.exe not found - cannot build Windows SFX EXE.' }
-
-$stubExe = Join-Path $stageRoot 'stub.exe'
-& $csc -nologo -target:exe -win32icon:"$ico" -out:"$stubExe" `
-    -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll `
-    (Join-Path $repoRoot 'installers\windows\stub.cs') | Out-Null
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $stubExe)) { throw 'csc.exe failed.' }
+$stubExe = Join-Path $stageRoot 'sfxstub.exe'
+$env:CGO_ENABLED = '0'
+$env:GOOS = 'windows'
+$env:GOARCH = 'amd64'
+& $goExe build -trimpath -ldflags '-s -w' -o $stubExe $stubDir
+if ($LASTEXITCODE -ne 0) { throw 'Windows setup stub build failed' }
+Remove-Item Env:GOOS -ErrorAction SilentlyContinue
+Remove-Item Env:GOARCH -ErrorAction SilentlyContinue
+Remove-Item Env:CGO_ENABLED -ErrorAction SilentlyContinue
 
 $winExeOut = Join-Path $setupDir "Cosplay-Setup-v$Version-windows-amd64.exe"
-$zipBytes = [IO.File]::ReadAllBytes($winZip)
-$exeBytes = [IO.File]::ReadAllBytes($stubExe)
-$footer   = [byte[]]([Text.Encoding]::ASCII.GetBytes('COSPLAYSFX') + [BitConverter]::GetBytes([long]$zipBytes.Length))
-$outBytes = New-Object byte[] ($exeBytes.Length + $zipBytes.Length + $footer.Length)
-[Buffer]::BlockCopy($exeBytes, 0, $outBytes, 0, $exeBytes.Length)
-[Buffer]::BlockCopy($zipBytes, 0, $outBytes, $exeBytes.Length, $zipBytes.Length)
-[Buffer]::BlockCopy($footer, 0, $outBytes, $exeBytes.Length + $zipBytes.Length, $footer.Length)
-[IO.File]::WriteAllBytes($winExeOut, $outBytes)
+& $goExe run (Join-Path $repoRoot 'scripts\pack_winsfx.go') $stubExe $winStage $winExeOut
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $winExeOut)) { throw 'pack_winsfx failed' }
 Write-Host "  [setup] Cosplay-Setup-v$Version-windows-amd64.exe" -ForegroundColor Green
 
 Write-Host '[5/6] Building Linux & macOS self-extracting setup scripts...' -ForegroundColor Cyan

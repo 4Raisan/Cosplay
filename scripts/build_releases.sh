@@ -11,7 +11,7 @@ if ! command -v go >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "[1/4] Running Go tests..."
+echo "[1/5] Running Go tests..."
 go test -v ./...
 
 REL_DIR="${ROOT_DIR}/Releases"
@@ -40,7 +40,7 @@ build_target() {
   echo "  [portable] ${out_name}"
 }
 
-echo "[2/4] Generating Windows icon resource and building standalone portable binaries..."
+echo "[2/5] Generating Windows icon resource and building standalone portable binaries..."
 if [[ -f "${ROOT_DIR}/assets/cosplay-logo.ico" ]]; then
   go run "${ROOT_DIR}/scripts/gen_syso.go" "${ROOT_DIR}/assets/cosplay-logo.ico" "${ROOT_DIR}/cmd/cosplay/resource_windows_amd64.syso"
 fi
@@ -50,7 +50,25 @@ build_target linux   arm64 cosplay     "cosplay-portable-v${VERSION}-linux-arm64
 build_target darwin  arm64 cosplay     "cosplay-portable-v${VERSION}-macos-arm64"       "macos-arm64"
 build_target darwin  amd64 cosplay     "cosplay-portable-v${VERSION}-macos-amd64"       "macos-amd64"
 
-echo "[3/4] Building Unix setup scripts..."
+echo "[3/5] Building the Windows setup EXE..."
+WIN_STAGE="${STAGE_DIR}/win-sfx-payload"
+mkdir -p "${WIN_STAGE}"
+cp "${STAGE_DIR}/windows-amd64/cosplay.exe" "${WIN_STAGE}/cosplay.exe"
+cp "${ROOT_DIR}/installers/windows/install.ps1" "${WIN_STAGE}/install.ps1"
+cp "${ROOT_DIR}/installers/windows/uninstall.ps1" "${WIN_STAGE}/uninstall.ps1"
+cp "${ROOT_DIR}/installers/windows/uninstall.cmd" "${WIN_STAGE}/uninstall.cmd"
+cp "${ROOT_DIR}/README.md" "${WIN_STAGE}/README.md"
+cp "${ROOT_DIR}/LICENSE" "${WIN_STAGE}/LICENSE"
+if [[ -f "${ROOT_DIR}/assets/cosplay-logo.ico" ]]; then
+  cp "${ROOT_DIR}/assets/cosplay-logo.ico" "${WIN_STAGE}/cosplay-logo.ico"
+  go run "${ROOT_DIR}/scripts/gen_syso.go" "${ROOT_DIR}/assets/cosplay-logo.ico" "${ROOT_DIR}/installers/windows/sfxstub/resource_windows_amd64.syso"
+fi
+STUB_EXE="${STAGE_DIR}/sfxstub.exe"
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "${STUB_EXE}" "${ROOT_DIR}/installers/windows/sfxstub"
+go run "${ROOT_DIR}/scripts/pack_winsfx.go" "${STUB_EXE}" "${WIN_STAGE}" "${SETUP_DIR}/Cosplay-Setup-v${VERSION}-windows-amd64.exe"
+echo "  [setup] Cosplay-Setup-v${VERSION}-windows-amd64.exe"
+
+echo "[4/5] Building Unix setup scripts..."
 build_unix_setup() {
   local os_id="$1" os_label="$2" os_slug="$3"
   local out="${SETUP_DIR}/cosplay-setup-v${VERSION}-${os_slug}.sh"
@@ -70,7 +88,7 @@ build_unix_setup() {
 build_unix_setup linux Linux linux
 build_unix_setup darwin macOS macos
 
-echo "[4/4] Generating SHA256SUMS.txt and RELEASE.md..."
+echo "[5/5] Generating SHA256SUMS.txt and RELEASE.md..."
 (cd "${REL_DIR}" && sha256sum portable/* setup/* > SHA256SUMS.txt 2>/dev/null || shasum -a 256 portable/* setup/* > SHA256SUMS.txt)
 
 cat > "${REL_DIR}/RELEASE.md" <<EOF

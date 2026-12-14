@@ -1,6 +1,7 @@
 # Build / toolchain caches
 build/
 dist/
+installers/windows/sfxstub/resource_windows_amd64.syso
 *.exe.tmp
 *.tmp
 *.bak

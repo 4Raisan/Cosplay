@@ -24,6 +24,7 @@
 - The model filter no longer clears the "checking" state while a working-check is still running.
 - The Unix installer accepts the documented `--yes` and `--no-launch` flags (`--no-launch` is the same as `--no-start`).
 - The Unix installer waits for the previous gateway to leave the listen port before it starts the new one.
+- `scripts/build_releases.sh` writes the Windows setup EXE (a small stub with the app and installer scripts inside). The release does not add a separate source zip.
 
 ## v5.0.0 — 2026-11-29
 

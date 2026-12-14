@@ -102,7 +102,7 @@ curl http://127.0.0.1:8082/health
 | `internal/proxy/` | Fail-closed auth, per-provider rate limiter, router, effort arbitration, bidirectional OpenAI <-> Anthropic translator, failover handlers |
 | `internal/api/` & `internal/server/` | Loopback-only, Host/Origin-checked, CSRF-protected (`X-Cosplay-Admin: 1`) Admin API & `/health` |
 | `web/` | Zero-CDN, zero-inline-JS embedded Admin UI (`//go:embed all:assets`) |
-| `installers/` & `scripts/` | Windows C# SFX stub + PowerShell install/uninstall, Unix self-extracting installer template, release automation |
+| `installers/` & `scripts/` | Windows setup EXE (Go stub + PowerShell install/uninstall), Unix self-extracting installer template, release automation |
 | `Releases/` | Prebuilt standalone portable binaries, setup executables/scripts, `SHA256SUMS.txt`, and `RELEASE.md` |
 
 ---
@@ -145,7 +145,7 @@ Requires Go 1.22+ (zero external module dependencies).
 go test -v ./...
 node --check web/assets/app.js
 
-# Build all Windows/Linux/macOS portable archives, setups, SHA256SUMS.txt, and RELEASE.md
+# Build all Windows/Linux/macOS portable binaries, setup installers, SHA256SUMS.txt, and RELEASE.md
 powershell -ExecutionPolicy Bypass -File .\scripts\build_releases.ps1
 ```
 
