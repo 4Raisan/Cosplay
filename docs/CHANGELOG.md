@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Bug fixes
+- A non-streaming upstream that sends headers and then stalls is failed over to the next configured provider. The failure is recorded in gateway traffic.
+- A streaming request whose upstream returns one JSON chat completion is forwarded as an SSE chunk instead of an empty `[DONE]`.
+- OpenAI tool-use turns translated to Anthropic keep the tool result and the following user message in one user turn, which Anthropic accepts.
+- Assistant text that arrives as an array of content parts is kept on `/v1/messages` and `/v1/responses`.
+- `/v1/responses` keeps streamed tool calls whose indexes are not packed from zero, and argument text that arrives before the function name is still streamed.
+- A working-model check retries once with `max_completion_tokens` when the model rejects `max_tokens`.
+- Deleting a provider while a working check is still running no longer writes that provider back.
+- Saving a provider with a blank name is rejected.
+- The models dialog stops polling when it is closed or the refresh fails, and a page that fails to load shows an error.
 - IPv6 bind addresses (`--host ::1`) are bracketed so the process can listen and `--health-check` can probe them.
 - Configured fallbacks are used when the primary provider is missing or disabled, instead of failing before failover.
 - `connection_timeout` bounds upstream dials, and `http_read_timeout` bounds non-streaming upstream calls. Streaming responses are left open for the length of the generation.
