@@ -55,6 +55,7 @@
     revealedToken: null,
     activeModalProviderId: null,
     checkPollTimer: null,
+    modelsChecking: false,
   };
 
   async function api(method, path, body) {
@@ -574,7 +575,8 @@
     if (!pid) return;
     const res = await api('GET', `/api/providers/${encodeURIComponent(pid)}/models`);
     state.modelsByProvider[pid] = res.models || [];
-    renderModelsModalList(res.models || [], res.checking);
+    state.modelsChecking = !!res.checking;
+    renderModelsModalList(res.models || [], state.modelsChecking);
 
     clearTimeout(state.checkPollTimer);
     if (res.checking) {
@@ -1054,7 +1056,7 @@
 
     $('modelsSearchInput').addEventListener('input', () => {
       const pid = state.activeModalProviderId;
-      if (pid) renderModelsModalList(state.modelsByProvider[pid] || [], false);
+      if (pid) renderModelsModalList(state.modelsByProvider[pid] || [], state.modelsChecking);
     });
 
     $('btnModalRefreshModels').addEventListener('click', async () => {
