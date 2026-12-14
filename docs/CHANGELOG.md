@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+- IPv6 bind addresses (`--host ::1`) are bracketed so the process can listen and `--health-check` can probe them.
+- Configured fallbacks are used when the primary provider is missing or disabled, instead of failing before failover.
+- `connection_timeout` bounds upstream dials, and `http_read_timeout` bounds non-streaming upstream calls. Streaming responses are left open for the length of the generation.
+- Anthropic thinking budgets are clamped against `max_tokens` when that field arrives as a JSON number.
+- `POST /v1/responses` without `input` returns 400 instead of forwarding an empty prompt.
+- Editing a provider keeps its custom headers, and the edit form shows the headers that are already saved.
+- The Connect page copies the address the browser is actually using, including a `--port` override.
+- The model filter no longer clears the "checking" state while a working-check is still running.
+- The Unix installer accepts the documented `--yes` and `--no-launch` flags (`--no-launch` is the same as `--no-start`).
+
 ## v5.0.0 — 2026-11-29
 
 ### Architecture & Performance
